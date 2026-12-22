@@ -1,17 +1,16 @@
 /*
  * 蘇州五張報告嵌進「填表」頁的整合測試（登入 → MHR 帶入 → 填寫 → 送出 → 從查詢重開 → 修改）。
  *
- *   bash test/build-test.sh && mkdir -p dist-test/qc-report && cp -r qc-report/{entry.html,standards.html,lib,data,vendor} dist-test/qc-report/
+ *   先跑 bash test/local.sh（啟動本機資料庫、產生 dist-local）
  *   NODE_PATH=<有 playwright 的 node_modules> BROWSER=msedge QMS_TEST_PW=<環境變數，見 test/README.md，不要寫進檔案> node test/sf-report-test.js
  *
- * 讀取走測試庫（qms-sf-test）；寫入預設全部攔下不送。LIVE=1 才真的寫測試庫。
+ * 連這台電腦的資料庫；寫入預設全部攔下不送。LIVE=1 才真的寫。
  * ADMIN=1 用管理員身分跑（同一個測試帳號，只在這個瀏覽器把角色換成「全部」，不改資料庫）。
- * URL=https://… 可改測線上測試站；SHOTS=<資料夾> 會存截圖。
  */
 'use strict';
 const fs = require('fs'), path = require('path'), http = require('http');
 const { chromium } = require('playwright');
-const ROOT = path.resolve(__dirname, '../dist-test');
+const ROOT = path.resolve(__dirname, '../dist-local');
 const ADMIN = process.env.ADMIN === '1', LIVE = process.env.LIVE === '1', SHOTS = process.env.SHOTS, PW = process.env.QMS_TEST_PW;
 if (!PW) { console.error('請設定 QMS_TEST_PW'); process.exit(2); }
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8', '.mjs': 'application/javascript', '.wasm': 'application/wasm' };
@@ -146,8 +145,9 @@ const REP = { IQC: 'IQC', IPQC1: 'FAI', IPQC2: 'IPQC', FQC: 'FQC', OQC: 'OQC' };
         const m = await st(() => ({ inner: document.documentElement.scrollHeight - innerHeight, wide: document.documentElement.scrollWidth - innerWidth }));
         ok(m.inner <= 2, p + ' ' + w + ' 內層還會捲 ' + JSON.stringify(m)); ok(m.wide <= 1, p + ' ' + w + ' 內容超出寬度 ' + m.wide);
         const at = async () => page.evaluate(() => { const r = document.getElementById('sf-bar').getBoundingClientRect(); const d = document.documentElement; const n = document.getElementById('qs-side'); return [Math.round(r.top - (getComputedStyle(n).position === 'sticky' ? n.getBoundingClientRect().bottom : 0)), d.scrollHeight > innerHeight]; });
-        await page.evaluate(() => scrollTo(0, 400)); await page.waitForTimeout(80); const a = await at();
-        ok(a[1] && Math.abs(a[0]) <= 2, p + ' ' + w + ' 按鈕列貼在上緣 ' + a); await shot('0_' + w + '_' + p + '_mid');
+        await page.evaluate(() => scrollTo(0, 0)); const a0 = (await at())[0]; await page.evaluate(() => scrollTo(0, 400)); await page.waitForTimeout(80); const a = await at();
+        const end = await page.evaluate(() => { const d = document.documentElement; return Math.ceil(scrollY) >= d.scrollHeight - innerHeight ? Math.round(scrollY) : 0; });   // a short page ends before the bar reaches the top
+        ok(a[1] && (Math.abs(a[0]) <= 2 || (end && a[0] > 0 && Math.abs(a0 - end - a[0]) <= 2)), p + ' ' + w + ' 按鈕列貼在上緣 ' + a); await shot('0_' + w + '_' + p + '_mid');
         await page.evaluate(() => scrollTo(0, 1e6)); await page.waitForTimeout(80); await shot('0_' + w + '_' + p + '_end');
         await page.evaluate(() => scrollTo(0, 0)); await shot('0_' + w + '_' + p + '_top');
       }
@@ -196,7 +196,7 @@ const REP = { IQC: 'IQC', IPQC1: 'FAI', IPQC2: 'IPQC', FQC: 'FQC', OQC: 'OQC' };
 
     console.log('• MHR 帶入 → 填寫 → 送出');
     const keys = {};
-    for (const p of LIVE ? ['IPQC1'] : PROCS) {
+    for (const p of LIVE ? ['IPQC1', 'OQC'] : PROCS) {
       await goProc(p);
       // the made-up MHR parts have no standard (refused, checked above), so the order is filled in for a part that has one
       const mhr = p === 'OQC' ? (ship || [])[0] : p === 'IQC' ? null : (pend || [])[0], row = mhr && Object.assign({}, mhr, { part_no: 'SAS.0991002.11GN', part_name: 'Acme ZX2700QF Column 6E.99202.001' });
@@ -279,6 +279,6 @@ const REP = { IQC: 'IQC', IPQC1: 'FAI', IPQC2: 'IPQC', FQC: 'FQC', OQC: 'OQC' };
     ok(errors.length === 0, 'console：' + errors.slice(0, 3).join(' | '));
   } catch (e) { fails++; console.log('  CRASH', e.stack); await shot('crash'); }
   await browser.close(); srv.close();
-  console.log((fails ? 'FAILED ' : 'PASSED ') + (checks - fails) + '/' + checks + (ADMIN ? '（管理員）' : '（一般帳號）') + (LIVE ? '（有寫入測試庫）' : '（寫入已攔截）'));
+  console.log((fails ? 'FAILED ' : 'PASSED ') + (checks - fails) + '/' + checks + (ADMIN ? '（管理員）' : '（一般帳號）') + (LIVE ? '（有寫入本機庫）' : '（寫入已攔截）'));
   process.exit(fails ? 1 : 0);
 })();

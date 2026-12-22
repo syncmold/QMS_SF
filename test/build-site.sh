@@ -3,7 +3,8 @@
 # 只放網頁需要的檔案；docs/、sql/、archive/ 和 CNAME（現有正式 QMS 的網址）都不帶。
 set -euo pipefail
 cd "$(dirname "$0")/.."
-rm -rf dist-test
+OUT=dist-test; [ -z "${QMS_LOCAL_KEY:-}" ] || OUT=dist-local
+rm -rf "$OUT"
 bash test/build-test.sh
-mkdir -p dist-test/qc-report
-cp -r qc-report/entry.html qc-report/standards.html qc-report/lib qc-report/vendor dist-test/qc-report/
+mkdir -p "$OUT/qc-report"
+cp -r qc-report/entry.html qc-report/standards.html qc-report/lib qc-report/vendor "$OUT/qc-report/"

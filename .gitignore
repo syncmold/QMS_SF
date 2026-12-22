@@ -1,4 +1,7 @@
 dist-test/
+dist-local/
+test/supabase/.temp/
+test/supabase/.branches/
 .env*
 node_modules/
 *.log

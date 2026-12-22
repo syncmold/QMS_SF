@@ -30,12 +30,17 @@ jobs:
           npx playwright install --with-deps chromium
           sudo apt-get install -y fonts-noto-cjk fonts-thai-tlwg
       - name: Build the test site (fails on a production address)
-        run: bash test/build-site.sh
+        run: |
+          QMS_LOCAL_KEY=ci-only bash test/build-site.sh   # the local version must not reach the cloud database
+          bash test/build-site.sh
       - name: Who may write what in the database, role by role
         run: node test/permission-db-test.js
       - name: Who sees which management page
         if: ${{ !cancelled() }}
         run: node test/permission-ui-test.js
+      - name: Sign-off on a submitted report (reviewer, approver, team leader, production)
+        if: ${{ !cancelled() }}
+        run: node test/signoff-ui-test.js
       - name: The site opens under a sub-path, as on GitHub Pages
         if: ${{ !cancelled() }}
         run: node test/pages-site-test.js

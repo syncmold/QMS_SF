@@ -551,10 +551,11 @@ async function testFields(page) {
   const unseen = await page.evaluate(() => ({ shown: !!document.querySelector('#secExtra') && document.querySelector('#secExtra').offsetParent !== null,
     asked: QcApp.state.issues.some((x) => x.path === 'header.result' || x.path === 'header.shift') }));
   ok(!unseen.shown && !unseen.asked, 'paper: no 補充欄位, nothing asked that the paper does not have ' + JSON.stringify(unseen));
-  // sign button, stored copy
+  // signatures: nobody types or signs a name in the report being filled in (signed after submitting, test/signoff-ui-test.js)
   await tab(page, 'OQC');
-  await page.click('#sheet .withbtn button');
-  ok(await page.evaluate(() => QcApp.state.r.header.approver === QcApp.state.user), 'sign with my name');
+  const sg = await page.evaluate(() => [...document.querySelectorAll('#sheet [data-sign]')].map((b) => { const i = b.parentNode.querySelector('input'); return b.dataset.sign + ':' + i.readOnly + ':' + getComputedStyle(b).visibility; }).join());
+  ok(sg === 'approver:true:hidden,reviewer:true:hidden', 'draft: signature places locked, no sign button ' + sg);
+  ok(await page.evaluate(() => !QcApp.state.r.header.approver), 'nobody signed');
   const rt = await page.evaluate(() => { const r = QcApp.state.r, p = QcReport.pack(r), u = QcReport.unpack(JSON.parse(JSON.stringify(p)));
     return { same: QcReport.canonical(u) === QcReport.canonical(r), a: JSON.stringify(p).length, b: JSON.stringify(r).length }; });
   ok(rt.same, 'pack / unpack keeps the hash'); ok(rt.a < rt.b, 'stored copy smaller ' + rt.a + ' < ' + rt.b);

@@ -1,7 +1,7 @@
 /*
  * 檢驗標準的測試：選用規則、匯入（管理頁 standards.html）、填表頁 entry.html 依料號帶入。
  *   NODE_PATH=<有 playwright 的 node_modules> [BROWSER=msedge] [SIP=<SIP.pdf>] [SIP_SIDEWAYS=<橫躺的 SIP.pdf>] [DRAWING=<圖紙.pdf>] node qc-report/test/std-import-test.js
- * 規格文字解析一定會測；真的 PDF 不進版控，預設找 Resource/ 裡的 ZX2700QF，沒有就跳過瀏覽器那段。
+ * 規格文字解析一定會測；真的 PDF 不進版控，用環境變數 RESOURCE 指定資料夾才跑，沒有就跳過那段。測試裡的料號是假的，跑真檔要先換回真的（只在本機做）。
  */
 'use strict';
 const path = require('path'), fs = require('fs');
@@ -236,7 +236,7 @@ ok(use([]) === '', '沒匯入就沒有標準');
 ok(use([V(1, 'SIP', 'M1'), V(2, 'SIP', 'M2'), V(3, 'SIP', 'm1')]) === '3,2', '不同機種各取最新版'); ok(use([V(1, 'SIP', 'M1'), V(2, 'SIP', 'M2'), V(3, 'SIP')]) === '3', '沒寫機種的新版取代舊版');
 const two = [V(3, 'SIP', 'ZX2700QF'), V(2, 'SIP', 'ZX2700Q')]; ok(SS.forModel(two, 'Acme ZX2700Q').ver === 2 && SS.forModel(two, 'zx2700qf').ver === 3 && !SS.forModel(two, 'X') && !SS.forModel(two, ''), '機種要整個字相同');
 
-const RES = process.env.RESOURCE || path.resolve(ROOT, '../Resource'); let found = null;
+const RES = process.env.RESOURCE || ''; let found = null;
 (function walk(p) { if (found || !fs.existsSync(p)) return; for (const f of fs.readdirSync(p, { withFileTypes: true })) { if (f.isDirectory()) walk(path.join(p, f.name)); else if (/SIP\.pdf$/i.test(f.name)) found = path.join(p, f.name); } })(RES);
 const SIP = process.env.SIP || found, SIDE = process.env.SIP_SIDEWAYS || '';   // SIP_SIDEWAYS: a SIP printed sideways, with its GAP & STEP list drawn as a picture
 (async () => {

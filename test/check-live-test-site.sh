@@ -20,15 +20,16 @@ for ref in "${prod_refs[@]}"; do
   [[ "$ref" != "$test_ref" ]] || die "正式專案 ref 和測試專案相同"
 done
 
-want=$(printf '%s\n' "${prod_refs[@]}" | sort -u | paste -sd, -)
+# every deny list in build-test.sh (BAD=...: one for this site, one for the local version) must name every production project
 deny_n=0
 while IFS= read -r line; do
-  [[ "$line" == *"grep -q '"* ]] || continue
-  got=$(printf '%s\n' "$line" | grep -oE '[a-z0-9]{20}' | sort -u | paste -sd, -)
-  [[ "$got" == "$want" ]] || die "build-test.sh 擋下的專案和 index.html 的正式網址不一致"
+  for ref in "${prod_refs[@]}"; do
+    [[ "$line" == *"$ref"* ]] || die "build-test.sh 擋下的專案和 index.html 的正式網址不一致"
+  done
   deny_n=$((deny_n + 1))
-done < test/build-test.sh
-[[ "$deny_n" -ge 1 ]] || die "build-test.sh 沒有擋正式專案"
+done < <(grep -E "^ *BAD='" test/build-test.sh)
+[[ "$deny_n" -eq 2 ]] || die "build-test.sh 沒有擋正式專案"
+grep -q 'grep -q "$BAD" "$OUT/index.html"; then echo .*exit 1' test/build-test.sh || die "build-test.sh 有名單但沒有用它檢查成品"
 
 marker='function testLocalLogin'
 grep -q "$marker" test/test-env-patch.html || die "測試補丁裡找不到登入替身"
