@@ -226,6 +226,8 @@ async function testFQC(page) {
   ok(await page.$eval(c2, (n) => n.classList.contains('typo')), 'typo value yellow');
   ok(await page.evaluate(() => { QcApp.refresh(); return QcApp.state.issues.some((x) => x.msg === 'typoWarn'); }), 'typo blocks submit');
   await page.fill(c2, String(+((it.usl + it.lsl) / 2).toFixed(it.decimals))); await page.press(c2, 'Enter');
+  // no pencil beside an item (2026-12-22): the row for its remark and pictures opens by itself when it fails
+  ok(await page.evaluate((s) => ![...document.querySelectorAll('#sheet button')].some((b) => b.textContent === '✎') && !!document.querySelector('#quant tr[data-seq="' + s + '"] [data-photo]'), it.seq), 'no pencil beside items, a failed one opens its remark and pictures');
   // failing item needs a note
   ok(await page.evaluate((s) => QcApp.state.issues.some((x) => x.path === 'quant.' + s + '.note' && x.msg === 'needNote'), it.seq), 'fail needs note');
   await page.fill('[data-path="quant.' + it.seq + '.note"]', '重測 OK 前記錄'); await page.dispatchEvent('[data-path="quant.' + it.seq + '.note"]', 'change');

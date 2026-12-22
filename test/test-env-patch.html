@@ -5,6 +5,8 @@
 //  ② 其他（工號或 Email＋SyncHub 密碼）：交給測試專案的 oms-login 後端，由它問正式 QMS 的代驗後端
 //     「密碼對不對、OMS 有沒有授權 QMS」，並把本人在正式 QMS 的廠區、角色、跨廠範圍套到測試庫，
 //     再簽「測試專案」的通行證。不准進＝顯示跟正式 QMS 一樣的原因。
+//  ③ 本機開發版（test/local.sh）不接 SyncHub，只有 ① 能用；打工號就直接說明要用測試帳號。
+const LOCAL_DEV = /^http:\/\/127\./.test(SUPABASE_URL);
 async function testLocalLogin(email, password) {
   const res = await fetch(SUPABASE_URL + '/auth/v1/token?grant_type=password', {
     method: 'POST', headers: { 'apikey': SUPABASE_KEY, 'Content-Type': 'application/json' },
@@ -24,6 +26,7 @@ sbSsoTryLogin = async function (identifier, password) {
     try { return (await testLocalLogin(identifier, password)) || { mode: 'local' }; }
     catch (e) { return { mode: 'local', down: true }; }
   }
+  if (LOCAL_DEV) return { mode: 'deny', reason: 'local_dev' };   // 本機沒有開 oms-login，不要說成「暫時連不上」
   let d = null;
   try {
     const r = await fetch(SUPABASE_URL + '/functions/v1/oms-login', {
@@ -41,6 +44,7 @@ sbSsoTryLogin = async function (identifier, password) {
 // 正式 QMS 的「帳號停用」「權限已移除」平常由登入後的檢查顯示；這裡後端先擋掉了，補上同樣的訊息
 const _ssoDenyMsg = ssoDenyMsg;
 ssoDenyMsg = function (reason) {
+  if (reason === 'local_dev') return '本機開發版不能用工號登入，請改用測試帳號，例如 sf.lead@test.local（密碼在 .env.local 的 QMS_TEST_PW）';
   if (reason === 'profile_inactive')  return '此帳號已停用，請聯絡管理員';
   if (reason === 'profile_no_access') return '您的 QMS 權限尚未開通，請洽管理員於正式 QMS 的人員管理開通';
   return _ssoDenyMsg(reason);
