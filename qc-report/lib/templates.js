@@ -236,7 +236,7 @@
         { k: 'codes', kind: 'checks', l: L('外觀缺點', '外观缺点', 'Lỗi ngoại quan', 'ข้อบกพร่องภายนอก'), list: DEFECT_CODES }
       ],
       sign: [f(F.inspector, { l: L('檢查員', '检查员', 'Người kiểm', 'ผู้ตรวจ') }), { k: 'inspectorDate', l: L('日期', '日期', 'Ngày', 'วันที่'), t: 'date', src: 'preset' },
-             F.reviewer, { k: 'reviewerDate', l: L('日期', '日期', 'Ngày', 'วันที่'), t: 'date', src: 'input' },
+             F.reviewer, { k: 'reviewerDate', l: L('日期', '日期', 'Ngày', 'วันที่'), t: 'date', src: 'auto' },   // the day it was signed
              // written by hand beside the two printed signatures
              { k: 'prodConfirm', l: L('生產確認', '生产确认', 'Sản xuất xác nhận', 'ฝ่ายผลิตยืนยัน'), t: 'person', src: 'input', sign: true }],
       extra: ['shift', 'model', 'custPn', 'result']

@@ -36,6 +36,9 @@ jobs:
       - name: Who sees which management page
         if: ${{ !cancelled() }}
         run: node test/permission-ui-test.js
+      - name: Sign-off on a submitted report (reviewer, approver, team leader, production)
+        if: ${{ !cancelled() }}
+        run: node test/signoff-ui-test.js
       - name: The site opens under a sub-path, as on GitHub Pages
         if: ${{ !cancelled() }}
         run: node test/pages-site-test.js
