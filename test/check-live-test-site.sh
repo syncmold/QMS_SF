@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # GET the public test site and fail unless that page is the test build.
 # Production and test project refs are read from index.html and test/build-test.sh.
-# Site to check: first argument, or the Vercel site when there is none.
+# Site to check: first argument, or the site Suzhou uses when there is none.
 # GET only: no login, no writes.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -20,15 +20,16 @@ for ref in "${prod_refs[@]}"; do
   [[ "$ref" != "$test_ref" ]] || die "正式專案 ref 和測試專案相同"
 done
 
-want=$(printf '%s\n' "${prod_refs[@]}" | sort -u | paste -sd, -)
+# every deny list in build-test.sh (BAD=...: one for this site, one for the local version) must name every production project
 deny_n=0
 while IFS= read -r line; do
-  [[ "$line" == *"grep -q '"* ]] || continue
-  got=$(printf '%s\n' "$line" | grep -oE '[a-z0-9]{20}' | sort -u | paste -sd, -)
-  [[ "$got" == "$want" ]] || die "build-test.sh 擋下的專案和 index.html 的正式網址不一致"
+  for ref in "${prod_refs[@]}"; do
+    [[ "$line" == *"$ref"* ]] || die "build-test.sh 擋下的專案和 index.html 的正式網址不一致"
+  done
   deny_n=$((deny_n + 1))
-done < test/build-test.sh
-[[ "$deny_n" -ge 1 ]] || die "build-test.sh 沒有擋正式專案"
+done < <(grep -E "^ *BAD='" test/build-test.sh)
+[[ "$deny_n" -eq 2 ]] || die "build-test.sh 沒有擋正式專案"
+grep -q 'grep -q "$BAD" "$OUT/index.html"; then echo .*exit 1' test/build-test.sh || die "build-test.sh 有名單但沒有用它檢查成品"
 
 marker='function testLocalLogin'
 grep -q "$marker" test/test-env-patch.html || die "測試補丁裡找不到登入替身"
@@ -36,26 +37,12 @@ if grep -q "$marker" index.html; then
   die "正式 index.html 不該含測試補丁"
 fi
 
-site=${1:-}
-if [[ -z "$site" ]]; then
-  site=$(grep -h -o 'https://qms-sf-test\.vercel\.app' README.md | sort -u)
-  [[ "$site" == "https://qms-sf-test.vercel.app" ]] || die "repo 裡的測試站網址不一致"
-fi
+site=${1:-https://syncmold.github.io/QMS_SF/}
 
-# Push to main: Vercel needs a moment. Schedule and local runs just recheck what is already live.
-# CHECK_ATTEMPTS / CHECK_INITIAL_SLEEP / CHECK_PAUSE override the defaults (used by a local failure drill).
-case "${GITHUB_EVENT_NAME:-}" in
-  push)
-    attempts=16
-    initial=25
-    pause=15
-    ;;
-  *)
-    attempts=3
-    initial=0
-    pause=10
-    ;;
-esac
+# CHECK_ATTEMPTS / CHECK_INITIAL_SLEEP / CHECK_PAUSE override the defaults (publish.yml waits longer for a new release).
+attempts=3
+initial=0
+pause=10
 attempts=${CHECK_ATTEMPTS:-$attempts}
 initial=${CHECK_INITIAL_SLEEP:-$initial}
 pause=${CHECK_PAUSE:-$pause}

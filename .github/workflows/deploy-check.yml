@@ -1,11 +1,7 @@
-# 推上 develop 之後 GET Vercel 開發站；每天兩個站都查。頁面必須是測試版：
-# GitHub Pages（蘇州用）在 publish.yml 發布完當場查。
-# 含 test/build-test.sh 的測試專案、含測試登入替身、不含 index.html 裡的正式專案。
-# 只做 GET，不登入、不寫入。PR 上不跑：線上站要等併進 develop、Vercel 部署完才會變。
+# 每天 GET 一次蘇州用的網站（GitHub Pages），確認還是測試版：含 test/build-test.sh 的測試專案、
+# 含測試登入替身、不含 index.html 裡的正式專案。發布當下的檢查在 publish.yml。只做 GET，不登入、不寫入。
 name: deploy-check
 on:
-  push:
-    branches: [develop]
   schedule:
     - cron: '15 1 * * *'
   workflow_dispatch:
@@ -22,10 +18,5 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: GET the Vercel site
-        env:
-          GITHUB_EVENT_NAME: ${{ github.event_name }}
-        run: bash test/check-live-test-site.sh
       - name: GET the GitHub Pages site
-        if: ${{ !cancelled() && github.event_name != 'push' }}
-        run: bash test/check-live-test-site.sh https://syncmold.github.io/QMS_SF/
+        run: bash test/check-live-test-site.sh

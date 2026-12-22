@@ -9,6 +9,18 @@
 | 舊測試庫升級（261209 前建的） | `TEST_03_upgrade_vendors.sql` → `../sql/QMS_MHR_01_bridge.sql`（可重複執行，不動既有資料） |
 | 測試版網頁 | `bash test/build-test.sh` → `dist-test/index.html`（正式 `index.html` 不改） |
 
+## 本機開發（不碰蘇州的資料）
+
+```bash
+bash test/local.sh
+```
+
+啟動這台電腦自己的資料庫、產生「本機開發」版網頁，在 http://localhost:8790 打開；看資料表用 http://localhost:54323。改了程式跑 `bash test/local.sh build` 再重新整理；`reset` 清空重建；`stop` 停止。
+
+- 需要：WSL（或 Linux）裡的 Docker，和 Supabase CLI（`~/.local/bin/supabase`）。帳號要在 `docker` 群組裡。第一次啟動會下載映像檔。
+- 登入用下面的 `@test.local` 帳號，密碼自動產生在 `.env.local`（不進版控）。本機不接正式 QMS 的登入，工號登不進去。
+- 本機版連到雲端、或蘇州版連到本機，`build-test.sh` 都會直接失敗。
+
 ## 登入
 
 - **正式帳號**：工號或 Email＋SyncHub 密碼。網頁交給測試專案的 `oms-login` 後端
@@ -23,7 +35,8 @@
 
 | 帳號 | 身分 | 看得到的 MHR 資料 |
 | --- | --- | --- |
-| `sf.qc@test.local` | 蘇州 SF 品檢（刪除權限） | 只有 SF |
+| `sf.qc@test.local` | 蘇州 SF 品檢（輸入：填表，不能匯入標準） | 只有 SF |
+| `sf.lead@test.local` | 蘇州 SF 主管（刪除權限：可匯入標準、審核、核准） | 只有 SF |
 | `sf.view@test.local` | 蘇州 SF 查詢 | 只有 SF |
 | `gt.qc@test.local` | 觀音 GT 品檢 | 只有 GT（用來驗證廠區隔離） |
 | `admin@id.syncmold.com.tw` | QMS 管理員 | 全部 |
@@ -37,7 +50,7 @@
 psql "$TEST_DB_URL" -v test_pwd="$QMS_TEST_PW" -f test/TEST_02_seed.sql
 ```
 
-`test/sf-report-test.js` 同樣讀 `QMS_TEST_PW`，沒設就會停。
+`test/sf-report-test.js`（填五張報告）和 `test/signoff-live-test.js`（簽核）真的登入本機資料庫，先跑 `bash test/local.sh`。兩支都讀 `QMS_TEST_PW`，沒設就會停；值在 `.env.local`。
 
 ## 假資料
 

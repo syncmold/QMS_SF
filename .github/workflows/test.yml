@@ -1,6 +1,6 @@
 # 每次推送都跑：組測試站、報告頁、檢驗標準、四種語言。全部用假資料，不登入、不連資料庫（權限測試的 Postgres 跑在測試程式裡），不需要任何密碼。
 # 不在這裡跑的：登入到存檔的整合測試（test/sf-report-test.js，要測試密碼）、匯入真的 SIP／工智聯檔（公司檔案不進版控）。
-# main 上通過才會發布到 GitHub Pages（publish.yml）；Vercel 部署不等這裡的結果。
+# main 上通過才會發布到 GitHub Pages（publish.yml）。
 name: test
 on:
   push:
@@ -30,7 +30,9 @@ jobs:
           npx playwright install --with-deps chromium
           sudo apt-get install -y fonts-noto-cjk fonts-thai-tlwg
       - name: Build the test site (fails on a production address)
-        run: bash test/build-site.sh
+        run: |
+          QMS_LOCAL_KEY=ci-only bash test/build-site.sh   # the local version must not reach the cloud database
+          bash test/build-site.sh
       - name: Who may write what in the database, role by role
         run: node test/permission-db-test.js
       - name: Who sees which management page
