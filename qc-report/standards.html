@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QMS 檢驗標準管理</title>
+<style>
+  :root { --auto: #e2f0d9; --auto-b: #8fbc72; --input: #fce4d6; --input-b: #e8a27a; --good: #c6efce; --good-t: #006100; --ink: #1f2937; --mute: #6b7280; --line: #d1d5db; --bg: #f5f6f8; --pri: #1a4f8a; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; font: 14px/1.45 "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", "Noto Sans Thai", system-ui, sans-serif; color: var(--ink); background: var(--bg); }
+  select, input, button { font: inherit; }
+  main { padding: 14px 16px; }
+  .head { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-bottom: 6px; } .head h1 { font-size: 18px; margin: 0; color: var(--pri); } .grow { flex: 1; }
+  .head input[type=search] { width: 300px; max-width: 100%; } .head input, .head select { border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; background: #fff; }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 8px; margin: 10px 0; padding: 12px 16px; } .card h2 { font-size: 15px; margin: 0 0 8px; }
+  .scroll { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; } th, td { border: 1px solid var(--line); padding: 5px 7px; vertical-align: middle; } th { background: #eef0f3; font-weight: 600; font-size: 12px; text-align: left; white-space: nowrap; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; } .txt { text-align: left; } .nw { white-space: nowrap; }
+  tr.pickable { cursor: pointer; } tr.pickable:hover { background: #f3f7fd; } tr.cur { background: #eaf2ff; }
+  td button.link { border: 0; background: none; color: var(--pri); padding: 0; cursor: pointer; text-decoration: underline; text-align: left; }
+  .badge { display: inline-block; padding: 1px 9px; border-radius: 10px; font-size: 12px; font-weight: 600; background: #eee; color: #666; white-space: nowrap; } .badge.on { background: var(--good); color: var(--good-t); }
+  .btn { border: 1px solid var(--line); background: #fff; padding: 8px 14px; border-radius: 6px; cursor: pointer; } .btn.pri { background: var(--pri); color: #fff; border-color: var(--pri); } .btn:disabled { opacity: .5; cursor: not-allowed; }
+  .muted { color: var(--mute); font-size: 12px; } .notice { background: #fff7e0; border: 1px solid #e6c860; border-radius: 6px; padding: 8px 12px; margin: 10px 0 0; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px 14px; } .fld { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--mute); } .fld > * { font-size: 14px; } .fld > span:first-child { font-size: 12px; }
+  .fld input { border: 1px solid var(--input-b); background: var(--input); border-radius: 5px; padding: 6px 8px; min-height: 34px; color: var(--ink); }
+  .auto { background: var(--auto); border: 1px solid var(--auto-b); border-radius: 5px; padding: 6px 8px; min-height: 34px; color: var(--ink); overflow-wrap: anywhere; }
+  .toast { position: fixed; right: 16px; bottom: 24px; background: #111827; color: #fff; padding: 10px 14px; border-radius: 6px; opacity: 0; transition: opacity .3s; z-index: 40; pointer-events: none; } .toast.on { opacity: .95; }
+  /* Embedded: as tall as its content, the QMS page scrolls and draws the bottom bar. */
+  body.embed { overflow: hidden; } body.embed .toast { position: absolute; bottom: auto; top: 0; } body.embed #langSel { display: none; }
+  body.importing > main { display: none; }
+  /* import screen (lib/stdimport.js) */
+  /* all white; the one colour (.need) is for a field that is still to be filled in */
+  #imp { --input: #fff; --input-b: #cbd2da; --auto: #fff; --auto-b: transparent; background: #fff; min-height: 60vh; padding: 14px 18px; }
+  #impSiteBox { font-size: 14px; } #impSiteBox select { padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; background: #fff; max-width: 100%; }
+  #imp .need, #imp .impItems td .need { background: #fff3cd; border-color: #d9a520; } #imp .auto { padding-left: 0; }
+  #impHints:not(:empty) { margin-bottom: 8px; } #impHints .notice { display: flex; gap: 12px; align-items: center; width: fit-content; max-width: 100%; } #impHints .hintx { border: 0; background: none; padding: 0 6px; font-size: 18px; line-height: 1; color: var(--mute); cursor: pointer; } #impHints .hintx:hover { color: var(--ink); } #impHints .link { border: 0; background: none; padding: 0; color: inherit; cursor: pointer; text-align: left; } #impHints .link:hover, #impHints .notice .link ~ .link { color: var(--pri); text-decoration: underline; }
+  #imp .flash { outline: 2px solid #d9a520; outline-offset: 1px; }
+  #imp .notice { background: #fff; border-color: var(--line); border-left: 3px solid #d9a520; padding: 5px 10px; margin: 6px 0 0; } body.embed #imp { min-height: 0; }
+  #imp .imphead { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; position: sticky; top: 0; background: #fff; padding: 8px 0; z-index: 2; } body.embed #imp .imphead { position: static; } body.embed #impSave, body.embed #impClose { display: none; }   /* the QMS page shows them at the bottom, see bar() */
+  #imp h2 { margin: 0; font-size: 18px; } #imp h3 { margin: 16px 0 8px; font-size: 15px; } #imp p { margin: 4px 0 8px; }
+  .btn.sm { padding: 2px 8px; font-size: 12px; white-space: nowrap; }
+  #imp h4 { margin: 16px 0 2px; font-size: 14px; }
+  #imp tr.sub td { text-align: left; padding: 8px 12px; } #imp tr.sub label { display: inline-flex; gap: 4px; align-items: center; margin-right: 14px; white-space: nowrap; } #imp tr.sub .muted { margin-right: 10px; } #imp tr.sub input[type=checkbox] { width: auto; min-width: 0; }
+  #imp .chip { border-radius: 14px; margin-right: 6px; } #imp .chip.on, #imp .btn.set { border-color: var(--ink); font-weight: 600; } #imp .tag { font-weight: 600; font-size: 12px; }
+  #impCats { border: 1px solid var(--line); border-radius: 6px; margin: 10px 0; overflow-x: auto; } #impCats .cat, #impCats .sum { border-top: 1px solid var(--line); }
+  #impCats .cath { display: grid; grid-template-columns: minmax(190px, 1fr) repeat(5, minmax(56px, 104px)) minmax(110px, 170px); align-items: center; text-align: center; min-height: 40px; padding: 0 12px; } #impCats .cath > :first-child { text-align: left; }
+  #impCats .hd { background: #eef0f3; font-weight: 600; font-size: 12px; } #impCats .sum { min-height: 32px; font-size: 13px; } #impCats .cath label { padding: 10px 0; cursor: pointer; } #impCats .cath .btn { white-space: normal; }
+  #impCats .catn { display: flex; gap: 8px; align-items: center; border: 0; background: none; padding: 10px 0; cursor: pointer; color: var(--ink); text-align: left; } #impCats .arr { font-size: 10px; width: 12px; } #imp .todo { border: 1px solid; border-radius: 4px; padding: 0 6px; font-size: 12px; }
+  #impCats .catx { padding: 0 12px 0 32px; } #impCats .catx label { display: inline-flex; gap: 5px; align-items: center; } #imp .impItems td.scope .btn { margin-left: 6px; }
+  #imp .btn.sm { padding: 2px 8px; font-size: 12px; } #imp tr.off { opacity: .45; }
+  #imp label.kind { display: inline-flex; gap: 6px; align-items: center; font-weight: 600; } #imp label.kind select { width: auto; padding: 4px 6px; border: 1px solid var(--input-b); background: var(--input); border-radius: 4px; }
+  #imp .imprep { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; margin: 8px 0; } #imp .partnos { width: 320px; max-width: 100%; padding: 5px 8px; border: 1px solid var(--input-b); background: var(--input); border-radius: 4px; }
+  #imp .bad { color: #b91c1c; font-weight: 600; } #imp .good { font-weight: 600; } #imp .note { padding: 3px 0; border-bottom: 1px dotted var(--line); } #imp .note .btn { margin-left: 8px; }
+  #imp td input { width: 100%; min-width: 64px; padding: 5px 6px; border: 1px solid var(--input-b); background: var(--input); border-radius: 4px; } #imp input.num:placeholder-shown { text-align: left; }
+  #impFiles { overflow-x: auto; } #impFiles td:nth-child(2) { white-space: nowrap; }
+  /* every column on the screen, no sideways scroll: fixed widths, the item and the text of the document share what is left, long texts wrap */
+  #imp .impItems { font-size: 12.5px; table-layout: fixed; min-width: 880px; } #imp .impItems th { white-space: normal; } #imp .impItems th, #imp .impItems td { padding: 5px; overflow-wrap: anywhere; }
+  #imp .impItems .c-on { width: 28px; } #imp .impItems .c-impBalloon { width: 48px; } #imp .impItems th.c-impSpec { width: 16%; } #imp .impItems .c-lsl, #imp .impItems .c-usl { width: 74px; } #imp .impItems .c-unit { width: 46px; } #imp .impItems .c-impGauge { width: 90px; }
+  #imp .impItems td select { border: 1px solid var(--input-b); border-radius: 4px; background: var(--input); padding: 4px 2px; }
+  #imp .impItems .c-cls { width: 58px; } #imp .impItems .c-impSamp { width: 72px; } #imp .impItems .c-impFig { width: 66px; } #imp .impItems .c-impApplies { width: 132px; }
+  #imp .impItems td input, #imp .impItems td textarea { width: 100%; min-width: 0; padding: 5px; } #imp .impItems td input[type=checkbox] { width: auto; flex: none; margin: 2px 0 0; } #imp .impItems td select { width: 100%; } #imp .impItems td input.num { padding: 5px 3px; }
+  #imp .impItems td textarea { display: block; font: inherit; line-height: 1.4; resize: none; overflow: hidden; field-sizing: content; min-height: 29px; border: 1px solid var(--input-b); background: var(--input); border-radius: 4px; color: var(--ink); }
+  @supports not (field-sizing: content) { #imp .impItems td textarea { overflow: auto; resize: vertical; } }   /* a browser that cannot grow the box */
+  #imp .impItems td.nw { white-space: normal; } #imp .impItems td.nw label { display: flex; gap: 4px; align-items: flex-start; } #imp .impItems td.fig .btn { white-space: normal; padding: 2px 5px; } #imp .impItems .flag { margin-top: 3px; } #imp .impItems .under { display: none; margin-top: 3px; }
+  @media (max-width: 1040px) { #imp .impItems .c-impApplies { width: 112px; } #imp .impItems .c-impGauge { width: 76px; } }
+  @media (max-width: 1120px) { #imp .impItems .c-impSpec { display: none; } #imp .impItems .under { display: block; } }   /* a small screen: the text of the document goes under the item */
+  .spec { color: var(--mute); font-size: 12px; } .flag { color: #a16207; font-size: 12px; }
+</style>
+</head>
+<body>
+<main>
+  <section id="list">
+    <div class="head"><h1 data-i18n="stdMgr"></h1><span class="grow"></span>
+      <select id="langSel" aria-label="Language"></select>
+      <input type="search" id="q"><select id="site" hidden></select><select id="proc"></select><select id="kind"></select>
+      <button type="button" class="btn pri" id="btnStd" data-i18n="loadStd"></button></div>
+    <p class="muted" data-i18n="stdRule" style="margin:4px 0"></p>
+    <p class="notice" id="err" data-i18n="stdLoadFail" hidden></p>
+    <div class="card scroll"><table id="stds"></table></div>
+  </section>
+  <section id="detail" hidden>
+    <div class="head"><button type="button" class="btn" id="btnBack" data-i18n="stdBack"></button><h1 id="dTitle"></h1></div>
+    <div class="card scroll"><h2 data-i18n="stdHistory"></h2><table id="vers"></table></div>
+    <div class="card"><h2 id="vTitle"></h2><div class="grid" id="vMeta"></div></div>
+    <div class="card scroll"><table id="items"></table></div>
+  </section>
+</main>
+<div class="toast" id="toast"></div>
+
+<script src="vendor/xlsx.full.min.js"></script>
+<script src="lib/standard.js"></script>
+<script src="lib/templates.js"></script>
+<script src="lib/i18n.js"></script>
+<script src="lib/sip.js"></script>
+<script src="lib/drawing.js"></script>
+<script src="lib/ocr.js"></script>
+<script src="lib/scan.js"></script>
+<script src="lib/stdstore.js"></script>
+<script src="lib/sha256.js"></script>
+<script src="lib/figure.js"></script>
+<script src="lib/stdimport.js"></script>
+<script>
+/* Inspection standards: what is in force per part number and report, every version, and the import.
+ * Inside the QMS page (?embed=1) window.parent.QSTD_HOST supplies language, data and the frame; opened alone it uses this browser. */
+(function () {
+  'use strict';
+  var I = QcI18n, TPL = QcTemplates, SS = QcStdStore, HOST = null;
+  try { if (/[?&]embed=1/.test(location.search) && window.parent !== window) HOST = window.parent.QSTD_HOST || null; } catch (e) {}
+  var STORE = HOST || SS.local();
+  var state = { lang: HOST ? HOST.lang() : localStorage.getItem('qc.lang') || 'tw', lookups: { parts: {} }, rows: [], groups: [], open: null, ver: null };
+  var $ = function (s) { return document.querySelector(s); };
+  function t(k) { return I.t(k, state.lang); }
+  function el(tag, attrs, kids) {
+    var e = document.createElement(tag);
+    for (var k in attrs || {}) {
+      if (k === 'text') e.textContent = attrs[k];
+      else if (k === 'class') e.className = attrs[k];
+      else if (k.slice(0, 2) === 'on') e.addEventListener(k.slice(2), attrs[k]);
+      else if (attrs[k] !== false && attrs[k] != null) e.setAttribute(k, attrs[k] === true ? '' : attrs[k]);
+    }
+    (kids || []).forEach(function (c) { if (c != null && c !== '') e.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
+    return e;
+  }
+  function toast(msg) { var x = $('#toast'); x.textContent = msg; x.classList.add('on'); if (HOST) { var v = HOST.view(); x.style.top = (v.top + v.height - x.offsetHeight - 16) + 'px'; } clearTimeout(toast.h); toast.h = setTimeout(function () { x.classList.remove('on'); }, 3200); }
+  function procName(p) { return (p === 'FAI' || p === 'IPQC') ? I.pick(TPL.T[p].title, state.lang) : p; }
+  function toTop() { if (HOST) HOST.toTop(); else window.scrollTo(0, 0); }
+  function when(s) { if (!s) return ''; var d = new Date(s), two = function (n) { return (n < 10 ? '0' : '') + n; }; return d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()) + ' ' + two(d.getHours()) + ':' + two(d.getMinutes()); }
+  function verText(x) { return 'V' + x.ver; }
+  function source(x) { return SS.typeName(x.source_type, t); }
+  /* A standard belongs to one plant. The own ones, those of plants the user may look into, all for a system administrator: the database decides. */
+  function sites() { return STORE.stdSites ? STORE.stdSites() : null; }
+  function siteName(c) { return [c, sites().name(c)].filter(Boolean).join(' '); }
+
+  /* ---------- data ---------- */
+  function load() {
+    return STORE.stdAll().then(function (rows) { state.rows = rows; $('#err').hidden = true; }, function (e) { console.error(e); $('#err').hidden = false; }).then(function () {
+      group();
+      if (state.open) {   // stay on the same part number and version
+        var o = state.open, v = state.ver, g = state.groups.filter(function (x) { return x.site === o.site && x.partno === o.partno && x.process === o.process; })[0] || null;
+        state.open = g;
+        if (g) return show(g.all.filter(function (x) { return x.id === v.id; })[0] || g.use[0]);
+      }
+      draw();
+    });
+  }
+  /* One line per plant, part number and report. */
+  function group() {
+    var map = {}, add = function (s, no, p) { var k = s + '|' + no + '|' + p; return map[k] || (map[k] = { site: s, partno: no, process: p, rows: [] }); };
+    state.rows.forEach(function (r) { add(r.site_code || '', r.partno, r.process).rows.push(r); });
+    state.groups = Object.keys(map).map(function (k) {
+      var g = map[k];
+      g.rows.sort(function (a, b) { return b.ver - a.ver; });
+      g.use = SS.candidates(g.rows); g.all = g.rows;
+      return g;
+    }).sort(function (a, b) { return a.partno < b.partno ? -1 : a.partno > b.partno ? 1 : a.site < b.site ? -1 : a.site > b.site ? 1 : TPL.PROCESSES.indexOf(a.process) - TPL.PROCESSES.indexOf(b.process); });
+  }
+
+  /* ---------- list ---------- */
+  function draw() {
+    document.documentElement.lang = (I.LANGS.filter(function (l) { return l.k === state.lang; })[0] || {}).html || 'zh-Hant';
+    document.querySelectorAll('[data-i18n]').forEach(function (n) { n.textContent = t(n.getAttribute('data-i18n')); });
+    $('#q').placeholder = t('stdSearch'); $('#q').setAttribute('aria-label', t('stdSearch'));
+    var s = $('#proc'), was = s.value; s.innerHTML = ''; s.setAttribute('aria-label', t('stdReport'));
+    s.appendChild(el('option', { value: '', text: t('stdAllRep') })); TPL.PROCESSES.forEach(function (p) { s.appendChild(el('option', { value: p, text: procName(p), selected: p === was })); });
+    var k = $('#kind'), kw = k.value; k.innerHTML = ''; k.setAttribute('aria-label', t('stdKind'));
+    k.appendChild(el('option', { value: '', text: t('stdAllKind') })); ['FG', 'SFG', 'RM'].forEach(function (x) { k.appendChild(el('option', { value: x, text: t('stdKind_' + x), selected: x === kw })); });
+    var S = $('#site'), sw = S.value, have = {}; state.groups.forEach(function (g) { have[g.site] = 1; }); have = Object.keys(have).sort();
+    S.innerHTML = ''; S.hidden = !sites() || have.length < 2; S.setAttribute('aria-label', t('stdSite'));   // one plant: nothing to choose
+    if (!S.hidden) [''].concat(have).forEach(function (c) { S.appendChild(el('option', { value: c, text: c ? siteName(c) : t('stdAllSite'), selected: c === sw })); });
+    $('#list').hidden = !!state.open; $('#detail').hidden = !state.open;
+    drawList(); if (state.open) drawDetail();
+  }
+  function heads(keys) { return el('tr', {}, keys.map(function (k) { return el('th', { text: k ? t(k) : '' }); })); }
+  function drawList() {
+    var q = $('#q').value.trim().toUpperCase(), p = $('#proc').value, kd = $('#kind').value, st = $('#site').value, plants = !!sites(), tb = $('#stds'); tb.innerHTML = '';
+    tb.appendChild(heads((plants ? ['stdSite'] : []).concat(['partNoShort', 'stdName', 'stdKind', 'impModel', 'stdReport', 'impSource', 'impRev', 'stdVer', 'stdCount', 'stdBy', 'stdAt'])));
+    var list = state.groups.filter(function (g) {
+      return (!p || g.process === p) && (!st || g.site === st) && (!kd || g.use.some(function (u) { return (u.part_kind || '') === kd; })) && (!q || [g.partno].concat(g.all.map(function (r) { return [r.part_name || r.title, r.model, r.source_file || r.source, r.doc_no].join(' '); })).join(' ').toUpperCase().indexOf(q) >= 0);
+    });
+    list.forEach(function (g) {
+      g.use.forEach(function (u) {
+        var go = function () { state.open = g; show(u); toTop(); };
+        tb.appendChild(el('tr', { class: 'pickable', 'data-key': g.partno + '|' + g.process, 'data-site': g.site, onclick: go }, [
+          plants ? el('td', { class: 'txt nw', title: siteName(g.site), text: g.site }) : null,
+          el('td', { class: 'txt nw' }, [el('button', { type: 'button', class: 'link', text: g.partno, onclick: function (e) { e.stopPropagation(); go(); } })]),
+          el('td', { class: 'txt', text: u.part_name || u.title || '' }), el('td', { class: 'txt nw', 'data-kind': u.part_kind || '', text: u.part_kind ? t('stdKind_' + u.part_kind) : '—' }), el('td', { class: 'txt', text: u.model || '' }), el('td', { class: 'txt nw', text: procName(g.process) }),
+          el('td', { class: 'txt nw', text: source(u) }), el('td', { class: 'txt nw', text: u.doc_rev || '' }), el('td', { class: 'txt', text: verText(u) }), el('td', { class: 'num', text: String(g.all.length) }),
+          el('td', { class: 'txt', text: u.created_by || '' }), el('td', { class: 'txt nw', text: when(u.created_at) })]));
+      });
+    });
+    if (!list.length) tb.appendChild(el('tr', {}, [el('td', { colspan: 12, class: 'txt muted', text: t('stdEmpty') })]));
+  }
+
+  /* ---------- one part number and report: versions and items ---------- */
+  function show(x) {
+    state.ver = x; draw();
+    if (x.items) return Promise.resolve();
+    return STORE.stdItems([x.id]).then(function (full) { if (full[0]) { x.items = full[0].items; x.sampling = full[0].sampling; } if (state.ver === x) draw(); }, function (e) { console.error(e); toast(t('stdLoadFail')); });
+  }
+  function drawDetail() {
+    var g = state.open, x = state.ver, tb = $('#vers'); tb.innerHTML = '';
+    $('#dTitle').textContent = (sites() ? siteName(g.site) + ' · ' : '') + g.partno + ' · ' + procName(g.process);
+    tb.appendChild(heads(['stdVer', 'impState', 'impSource', 'impRev', 'impDocNo', 'impModel', 'impFile', 'stdBy', 'stdAt']));
+    g.all.forEach(function (r) {
+      var on = g.use.indexOf(r) >= 0;
+      tb.appendChild(el('tr', { class: 'pickable' + (r === x ? ' cur' : ''), onclick: function () { show(r); } }, [
+        el('td', { class: 'txt nw' }, [el('button', { type: 'button', class: 'link', 'aria-pressed': String(r === x), text: verText(r), onclick: function (e) { e.stopPropagation(); show(r); } })]),
+        el('td', {}, [el('span', { class: 'badge' + (on ? ' on' : ''), text: t(on ? 'stdInForce' : 'stdOld') })]),
+        el('td', { class: 'txt nw', text: source(r) }), el('td', { class: 'txt nw', text: r.doc_rev || '' }), el('td', { class: 'txt', text: r.doc_no || '' }), el('td', { class: 'txt', text: r.model || '' }),
+        el('td', { class: 'txt', text: r.source_file || r.source || '' }), el('td', { class: 'txt', text: r.created_by || '' }), el('td', { class: 'txt nw', text: when(r.created_at) })]));
+    });
+    $('#vTitle').textContent = (x.part_name || x.title || '') + '（' + [x.part_kind ? t('stdKind_' + x.part_kind) : '', source(x), x.doc_rev, verText(x)].filter(Boolean).join(' ') + '）';
+    var m = $('#vMeta'), s = x.sampling; m.innerHTML = '';
+    [['impCount', x.items ? String(x.items.length) : '…', 'num'], ['impDocNo', x.doc_no], ['impModel', x.model], ['sampling', s ? [s.plan, s.level, 'MA ' + s.MA, 'MI ' + s.MI].filter(Boolean).join(' · ') : t('impNotIn')]].forEach(function (f) {
+      m.appendChild(el('div', { class: 'fld' }, [el('span', { text: t(f[0]) }), el('span', { class: 'auto ' + (f[2] || 'txt'), text: f[1] || '' })]));
+    });
+    var it = $('#items'); it.innerHTML = ''; it.appendChild(heads(['', 'category', 'item', 'cls', 'lsl', 'usl', 'unit', 'tool', 'impFig']));
+    (x.items || []).forEach(function (i, n) {
+      function lim(v) { return i.kind !== 'quant' || v == null || v === '' ? '' : i.decimals != null ? Number(v).toFixed(i.decimals) : String(v); }
+      it.appendChild(el('tr', {}, [el('td', { class: 'num', text: String(n + 1) }), el('td', { class: 'txt', text: i.group }), el('td', { class: 'txt' }, [i.name, (i.noWo || []).length ? el('div', { class: 'flag', 'data-nowo': i.noWo.join(), text: i.noWo.map(function (k) { return t('woN_' + k); }).join('、') + ' ' + t('impWoNot') }) : null]), el('td', { class: 'txt', text: i.cls || '' }),
+        el('td', { class: 'num', text: lim(i.lsl) }), el('td', { class: 'num', text: lim(i.usl) }), el('td', { class: 'txt', text: i.unit || '' }), el('td', { class: 'txt', text: i.method || '' }),
+        el('td', {}, i.fig ? [el('button', { type: 'button', class: 'btn sm', 'data-fig': n + 1, text: t('figView') + ((i.fig.at || []).length ? ' ◎' : ''), onclick: function () { QcFigure.show({ src: figOf(i.fig.h), at: i.fig.at, title: i.name, view: HOST ? HOST.view : null, close: t('impClose'), hint: t((i.fig.at || []).length ? 'figMarked' : 'figWhole'), fail: t('figFail') }); } })] : [])]));
+    });
+  }
+  var figOf = QcFigure.cached(function (h) { return STORE.figGet(h); });
+  function back() { state.open = state.ver = null; draw(); toTop(); }
+
+  /* ---------- import ---------- */
+  function openImport() {
+    var go = function (list) {
+      var P = state.lookups.parts, parts = Object.keys(P).map(function (k) { return { no: k, desc: P[k].desc, custPn: P[k].custPn }; });
+      (list || []).forEach(function (x) { if (!parts.some(function (p) { return p.no.toUpperCase() === String(x.no).toUpperCase(); })) parts.push(x); });
+      QcStdImport.open({ onDraw: bar, onToggle: function () { bar(); toTop(); }, t: t, el: el, toast: toast, parts: function () { return parts; }, procName: procName,
+        source: STORE.sourceOf, sites: STORE.stdSites,
+        process: function () { return $('#proc').value; },   // the report chosen in the list, if any
+        save: STORE.saveStandards, saveFigs: STORE.figSave, view: HOST ? HOST.view : null,
+        onSaved: function () { load(); if (HOST) HOST.stdSaved(); } });
+    };
+    return STORE.parts().then(go, function () { go([]); });
+  }
+  /* While importing, the QMS page shows save and close at the bottom of the window. */
+  function bar() {
+    if (!HOST) return;
+    var btns = document.body.classList.contains('importing') ? document.querySelectorAll('#impSave, #impClose') : [];
+    HOST.bar({ progress: null, buttons: Array.prototype.map.call(btns, function (b) { return { text: b.textContent, hidden: b.hidden, disabled: b.disabled, pri: b.classList.contains('pri'), id: b.id, click: function () { b.click(); } }; }) });
+  }
+
+  function setLang(l) {
+    if (l === state.lang) return;
+    state.lang = l; draw();
+    if (document.body.classList.contains('importing')) openImport();   // redraws the import screen, the files stay
+  }
+  function boot() {
+    var ls = $('#langSel'); I.LANGS.forEach(function (l) { ls.appendChild(el('option', { value: l.k, text: l.name, selected: l.k === state.lang })); });
+    ls.onchange = function () { localStorage.setItem('qc.lang', ls.value); setLang(ls.value); };
+    $('#q').oninput = drawList; $('#proc').onchange = drawList; $('#site').onchange = drawList; $('#kind').onchange = drawList; $('#btnBack').onclick = back; $('#btnStd').onclick = openImport;
+    if (HOST) {
+      document.body.classList.add('embed');
+      new ResizeObserver(function () { HOST.height(Math.ceil(document.body.getBoundingClientRect().height)); }).observe(document.body);
+    }
+    // no master data in the program; a test hands in its own as window.QC_LOOKUPS
+    return Promise.resolve().then(function () {
+      state.lookups = Object.assign({ parts: {}, workOrders: {}, vendors: {}, lines: [], people: [] }, window.QC_LOOKUPS); bar();
+      return load();
+    }).then(function () { state.ready = true; });
+  }
+  window.QcStdPage = { state: state, setLang: setLang, reload: load };
+  boot().catch(function (e) { toast(String(e)); console.error(e); });
+})();
+</script>
+</body>
+</html>

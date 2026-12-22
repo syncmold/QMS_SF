@@ -1,0 +1,25 @@
+# Scan the tree at HEAD (CI uses --no-git). History is not rewritten; rotate anything already committed.
+title = "QMS_SF"
+
+[extend]
+useDefault = true
+
+# Catches a password written next to a label in docs, comments, or source,
+# including the unquoted form used in seed SQL comments.
+[[rules]]
+id = "plaintext-password"
+description = "Plaintext password written next to a password label"
+regex = '''(?i)(?:password|passwd|pwd|密碼)(?:\s*(?:都是|一律|是|為)|[\t :=]{1,6})[`'"\t ]{0,3}(?P<secret>(?:[A-Za-z][A-Za-z0-9#@!$%^&*_.+\-]{6,}[0-9]|[0-9][A-Za-z0-9#@!$%^&*_.+\-]{6,}[A-Za-z])[A-Za-z0-9#@!$%^&*_.+\-]*)'''
+keywords = ["password", "passwd", "pwd", "密碼"]
+
+# Catches a quoted password passed into the seed helper, on a line that does not say "password".
+[[rules]]
+id = "seed-password-literal"
+description = "Password literal passed into a seed-SQL account helper"
+regex = '''(?i)mk_user\s*\(\s*'[^']*'\s*,\s*'(?P<secret>[^']{8,80})''''
+keywords = ["mk_user"]
+
+[allowlist]
+description = "Supabase publishable keys are public by design. Do not scan git internals."
+paths = ['''(?:^|/)\.git(?:/|$)''']
+regexes = ['''sb_publishable_[A-Za-z0-9_\-]+''']

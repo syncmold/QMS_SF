@@ -1,0 +1,4532 @@
+[
+ {
+  "id": 1,
+  "partno": "SAS.0991002.12GN",
+  "process": "OQC",
+  "ver": 1,
+  "source_type": "XLSX",
+  "source_file": "Acme ZX2700QF Base 6E.99203.011(SKD)___作业标准书_OQC.xlsx",
+  "doc_no": "",
+  "doc_rev": "2026-12-16",
+  "model": "",
+  "part_name": "Acme ZX2700QF Base 6E.99203.011(SKD)",
+  "sampling": null,
+  "created_at": "2026-12-16T00:00:00Z",
+  "created_by": "test",
+  "items": [
+   {
+    "seq": 1,
+    "row": 4,
+    "group": "尺寸檢驗",
+    "name": "尺寸",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 26.929,
+    "usl": 27.429,
+    "lsl": 26.429,
+    "decimals": 3,
+    "form": "F1",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 2,
+    "row": 5,
+    "group": "尺寸檢驗",
+    "name": "尺寸",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 4.89,
+    "usl": 5.39,
+    "lsl": 4.39,
+    "decimals": 2,
+    "form": "F1",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 3,
+    "row": 6,
+    "group": "尺寸檢驗",
+    "name": "尺寸",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 25,
+    "usl": 25.5,
+    "lsl": 24.5,
+    "decimals": 2,
+    "form": "F1",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 4,
+    "row": 7,
+    "group": "尺寸檢驗",
+    "name": "尺寸",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 5,
+    "usl": 5,
+    "lsl": 5,
+    "decimals": 2,
+    "form": "F1",
+    "flags": [
+     "usl-equals-lsl",
+     "no-method"
+    ]
+   },
+   {
+    "seq": 5,
+    "row": 8,
+    "group": "尺寸檢驗",
+    "name": "STEP",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 0,
+    "usl": 0,
+    "lsl": -0.2,
+    "decimals": 2,
+    "form": "F2",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 6,
+    "row": 9,
+    "group": "尺寸檢驗",
+    "name": "GAP",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 0,
+    "usl": 0.45,
+    "lsl": 0.05,
+    "decimals": 2,
+    "form": "F2",
+    "flags": [
+     "nominal-zero",
+     "no-method"
+    ]
+   },
+   {
+    "seq": 7,
+    "row": 10,
+    "group": "尺寸檢驗",
+    "name": "平面度",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 0,
+    "usl": 0.3,
+    "lsl": 0,
+    "decimals": 2,
+    "form": "F2",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 8,
+    "row": 11,
+    "group": "尺寸檢驗",
+    "name": "平面度",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 0,
+    "usl": 0,
+    "lsl": 0,
+    "decimals": 2,
+    "form": "F2",
+    "flags": [
+     "usl-equals-lsl",
+     "no-method"
+    ]
+   },
+   {
+    "seq": 9,
+    "row": 12,
+    "group": "外观檢驗",
+    "name": "不允許油污，水漬",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 10,
+    "row": 13,
+    "group": "外观檢驗",
+    "name": "同一料件外觀顏色均勻；外觀鐵件不可生鏽",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 11,
+    "row": 14,
+    "group": "外观檢驗",
+    "name": "目视压铸毛无边、毛刺、缺料现象",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 12,
+    "row": 15,
+    "group": "外观檢驗",
+    "name": "整体产品外观不可有脏污、刮伤、划伤",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 13,
+    "row": 16,
+    "group": "外观檢驗",
+    "name": "铁件不可生锈，腐蚀，变形",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 14,
+    "row": 17,
+    "group": "外观檢驗",
+    "name": "压铸件不可有毛刺，缺料，重影，裂纹，油污等",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 15,
+    "row": 18,
+    "group": "外观檢驗",
+    "name": "沖壓鐵件斷面交貨時不得生鏽，需塗防鏽油",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 16,
+    "row": 19,
+    "group": "外观檢驗",
+    "name": "冲压件不可有毛刺，缺料，重影，裂纹，油污等",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 17,
+    "row": 20,
+    "group": "外观檢驗",
+    "name": "塑胶件不可有裂纹，缺料，划伤，碰伤，色差等",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F9",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 18,
+    "row": 21,
+    "group": "外观檢驗",
+    "name": "整体结构正确",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 19,
+    "row": 22,
+    "group": "外观檢驗",
+    "name": "目视产品无色差现象",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F9",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 20,
+    "row": 23,
+    "group": "外观檢驗",
+    "name": "孔位及周邊不可有毛刺",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 21,
+    "row": 24,
+    "group": "条码/标签",
+    "name": "確認外箱標籤信息是否正確，包括：生產日期、料號、數量、客戶等。",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 22,
+    "row": 25,
+    "group": "条码/标签",
+    "name": "條碼及標籤印刷字跡清晰，内容正确，不可有破損；條碼表面不可有髒污現象；",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 23,
+    "row": 26,
+    "group": "包装檢驗",
+    "name": "產品裝箱時需擺放整齊，不可有凌亂、短裝、錯裝等現象；",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 24,
+    "row": 27,
+    "group": "包装檢驗",
+    "name": "包裝箱内數量与外箱标签，工单数量一致",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 25,
+    "row": 28,
+    "group": "包装檢驗",
+    "name": "包裝袋为珍珠棉袋时，一律使用美纹胶带封口",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 26,
+    "row": 29,
+    "group": "包装檢驗",
+    "name": "確認產品包裝是否符合標準規範（需檢查袋子PN料號與圖示是否相符）",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 27,
+    "row": 30,
+    "group": "包装檢驗",
+    "name": "包裝袋不可有破損、油污；包裝袋內不可有異物；",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 28,
+    "row": 31,
+    "group": "包装檢驗",
+    "name": "包裝箱不可有破損現象，需擺放整齊",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 29,
+    "row": 32,
+    "group": "包装檢驗",
+    "name": "包装袋完整无脏污，印刷内容正确清晰",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 30,
+    "row": 33,
+    "group": "其他檢驗",
+    "name": "安靜環境檢測，動作時不可有異音及卡死現象",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F11",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 31,
+    "row": 34,
+    "group": "其他檢驗",
+    "name": "支架與底座組裝時不得干涉，出貨時需檢驗,VESA不得超出鐵件",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F11",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 32,
+    "row": 35,
+    "group": "其他檢驗",
+    "name": "支架與底座組裝時不得干涉，出貨時需檢驗",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F11",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 33,
+    "row": 36,
+    "group": "其他檢驗",
+    "name": "支架与底盘需能轻松实配",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F11",
+    "flags": [
+     "no-method"
+    ]
+   }
+  ]
+ },
+ {
+  "id": 2,
+  "partno": "SAS.0991002.11GN",
+  "process": "FAI",
+  "ver": 1,
+  "source_type": "XLSX",
+  "source_file": "Acme ZX2700QF Column 6E.99202.001___作业标准书_首末件.xlsx",
+  "doc_no": "",
+  "doc_rev": "2026-12-16",
+  "model": "",
+  "part_name": "Acme ZX2700QF Column 6E.99202.001",
+  "sampling": null,
+  "created_at": "2026-12-16T00:00:00Z",
+  "created_by": "test",
+  "items": [
+   {
+    "seq": 1,
+    "row": 4,
+    "group": "尺寸檢驗",
+    "name": "升降行程",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 110,
+    "usl": 115,
+    "lsl": 105,
+    "decimals": 2,
+    "form": "F1",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 2,
+    "row": 5,
+    "group": "尺寸檢驗",
+    "name": "GAP",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 0,
+    "usl": 0.5,
+    "lsl": 0.2,
+    "decimals": 2,
+    "form": "F2",
+    "flags": [
+     "nominal-zero",
+     "no-method"
+    ]
+   },
+   {
+    "seq": 3,
+    "row": 6,
+    "group": "尺寸檢驗",
+    "name": "GAP",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 0,
+    "usl": 3.5,
+    "lsl": 3.1,
+    "decimals": 2,
+    "form": "F2",
+    "flags": [
+     "nominal-zero",
+     "no-method"
+    ]
+   },
+   {
+    "seq": 4,
+    "row": 7,
+    "group": "尺寸檢驗",
+    "name": "GAP",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 0,
+    "usl": 5.2,
+    "lsl": 4.8,
+    "decimals": 2,
+    "form": "F2",
+    "flags": [
+     "nominal-zero",
+     "no-method"
+    ]
+   },
+   {
+    "seq": 5,
+    "row": 8,
+    "group": "尺寸檢驗",
+    "name": "STEP",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 0,
+    "usl": 0,
+    "lsl": -0.2,
+    "decimals": 2,
+    "form": "F2",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 6,
+    "row": 9,
+    "group": "尺寸檢驗",
+    "name": "GAP",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 0,
+    "usl": 0.45,
+    "lsl": 0.05,
+    "decimals": 2,
+    "form": "F2",
+    "flags": [
+     "nominal-zero",
+     "no-method"
+    ]
+   },
+   {
+    "seq": 7,
+    "row": 10,
+    "group": "尺寸檢驗",
+    "name": "STEP",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 0,
+    "usl": 0.4,
+    "lsl": 0,
+    "decimals": 2,
+    "form": "F2",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 8,
+    "row": 11,
+    "group": "尺寸檢驗",
+    "name": "GAP",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 0,
+    "usl": 0.45,
+    "lsl": 0.05,
+    "decimals": 2,
+    "form": "F2",
+    "flags": [
+     "nominal-zero",
+     "no-method"
+    ]
+   },
+   {
+    "seq": 9,
+    "row": 12,
+    "group": "尺寸檢驗",
+    "name": "STEP",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 0,
+    "usl": 0,
+    "lsl": -0.2,
+    "decimals": 2,
+    "form": "F2",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 10,
+    "row": 13,
+    "group": "尺寸檢驗",
+    "name": "STEP",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 0,
+    "usl": 0,
+    "lsl": -0.2,
+    "decimals": 2,
+    "form": "F2",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 11,
+    "row": 14,
+    "group": "尺寸檢驗",
+    "name": "GAP",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 0,
+    "usl": 1,
+    "lsl": 0.6,
+    "decimals": 2,
+    "form": "F2",
+    "flags": [
+     "nominal-zero",
+     "no-method"
+    ]
+   },
+   {
+    "seq": 12,
+    "row": 15,
+    "group": "尺寸檢驗",
+    "name": "尺寸",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 121.27,
+    "usl": 121.42,
+    "lsl": 121.12,
+    "decimals": 2,
+    "form": "F1",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 13,
+    "row": 16,
+    "group": "尺寸檢驗",
+    "name": "尺寸",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 14.4,
+    "usl": 14.55,
+    "lsl": 14.25,
+    "decimals": 2,
+    "form": "F1",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 14,
+    "row": 17,
+    "group": "尺寸檢驗",
+    "name": "GAP",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 0,
+    "usl": 0.45,
+    "lsl": 0.05,
+    "decimals": 2,
+    "form": "F2",
+    "flags": [
+     "nominal-zero",
+     "no-method"
+    ]
+   },
+   {
+    "seq": 15,
+    "row": 18,
+    "group": "尺寸檢驗",
+    "name": "变形度",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 0,
+    "usl": 0.2,
+    "lsl": 0,
+    "decimals": 2,
+    "form": "F1",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 16,
+    "row": 19,
+    "group": "尺寸檢驗",
+    "name": "尺寸",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 0,
+    "usl": null,
+    "lsl": 10,
+    "decimals": 2,
+    "form": "F1",
+    "flags": [
+     "one-sided-upper",
+     "nominal-zero",
+     "no-method"
+    ]
+   },
+   {
+    "seq": 17,
+    "row": 20,
+    "group": "尺寸檢驗",
+    "name": "尺寸",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 5.13,
+    "usl": 5.28,
+    "lsl": 4.98,
+    "decimals": 2,
+    "form": "F1",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 18,
+    "row": 21,
+    "group": "尺寸檢驗",
+    "name": "C角",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 0.3,
+    "usl": 0.3,
+    "lsl": 0.3,
+    "decimals": 2,
+    "form": "F1",
+    "flags": [
+     "usl-equals-lsl",
+     "no-method"
+    ]
+   },
+   {
+    "seq": 19,
+    "row": 22,
+    "group": "尺寸檢驗",
+    "name": "C角",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 0.8,
+    "usl": 0.8,
+    "lsl": 0.8,
+    "decimals": 2,
+    "form": "F1",
+    "flags": [
+     "usl-equals-lsl",
+     "no-method"
+    ]
+   },
+   {
+    "seq": 20,
+    "row": 23,
+    "group": "尺寸檢驗",
+    "name": "GAP",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 0,
+    "usl": 0.45,
+    "lsl": 0.05,
+    "decimals": 2,
+    "form": "F2",
+    "flags": [
+     "nominal-zero",
+     "no-method"
+    ]
+   },
+   {
+    "seq": 21,
+    "row": 24,
+    "group": "尺寸檢驗",
+    "name": "尺寸",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 5.13,
+    "usl": 5.28,
+    "lsl": 4.98,
+    "decimals": 2,
+    "form": "F1",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 22,
+    "row": 25,
+    "group": "尺寸檢驗",
+    "name": "尺寸",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 121.6,
+    "usl": 121.6,
+    "lsl": 121.4,
+    "decimals": 2,
+    "form": "F1",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 23,
+    "row": 26,
+    "group": "尺寸檢驗",
+    "name": "STEP",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 0,
+    "usl": 0.7,
+    "lsl": -0.3,
+    "decimals": 2,
+    "form": "F2",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 24,
+    "row": 27,
+    "group": "尺寸檢驗",
+    "name": "STEP",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 0,
+    "usl": 0.3,
+    "lsl": -0.3,
+    "decimals": 2,
+    "form": "F2",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 25,
+    "row": 28,
+    "group": "尺寸檢驗",
+    "name": "尺寸",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 121.27,
+    "usl": 121.42,
+    "lsl": 121.12,
+    "decimals": 2,
+    "form": "F1",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 26,
+    "row": 29,
+    "group": "功能檢驗",
+    "name": "面板重量",
+    "unit": "",
+    "cls": "MA",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 27,
+    "row": 30,
+    "group": "功能檢驗",
+    "name": "TILT（上推力）",
+    "unit": "kgf",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 0,
+    "usl": 2.8,
+    "lsl": 1.2,
+    "decimals": 2,
+    "form": "F3",
+    "flags": [
+     "nominal-zero",
+     "no-method"
+    ]
+   },
+   {
+    "seq": 28,
+    "row": 31,
+    "group": "功能檢驗",
+    "name": "LIFT（上拉力）",
+    "unit": "kgf",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 0,
+    "usl": 2.8,
+    "lsl": 1.2,
+    "decimals": 2,
+    "form": "F3",
+    "flags": [
+     "nominal-zero",
+     "no-method"
+    ]
+   },
+   {
+    "seq": 29,
+    "row": 32,
+    "group": "功能檢驗",
+    "name": "TILT（下推力）",
+    "unit": "kgf",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 0,
+    "usl": 2.8,
+    "lsl": 1.2,
+    "decimals": 2,
+    "form": "F3",
+    "flags": [
+     "nominal-zero",
+     "no-method"
+    ]
+   },
+   {
+    "seq": 30,
+    "row": 33,
+    "group": "功能檢驗",
+    "name": "前倾角度",
+    "unit": "°",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": -5,
+    "usl": -4,
+    "lsl": -6,
+    "decimals": 2,
+    "form": "F4",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 31,
+    "row": 34,
+    "group": "功能檢驗",
+    "name": "后仰角度",
+    "unit": "°",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 21,
+    "usl": 22,
+    "lsl": 20,
+    "decimals": 2,
+    "form": "F4",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 32,
+    "row": 35,
+    "group": "功能檢驗",
+    "name": "LIFT（下压力）",
+    "unit": "kgf",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 0,
+    "usl": 2.8,
+    "lsl": 1.2,
+    "decimals": 2,
+    "form": "F3",
+    "flags": [
+     "nominal-zero",
+     "no-method"
+    ]
+   },
+   {
+    "seq": 33,
+    "row": 36,
+    "group": "功能檢驗",
+    "name": "SWIVEL（左/右推力）",
+    "unit": "kgf",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 0,
+    "usl": 1.2,
+    "lsl": 0.6,
+    "decimals": 2,
+    "form": "F3",
+    "flags": [
+     "nominal-zero",
+     "no-method"
+    ]
+   },
+   {
+    "seq": 34,
+    "row": 37,
+    "group": "功能檢驗",
+    "name": "SWIVEL（左/右角度）",
+    "unit": "°",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 20,
+    "usl": 21,
+    "lsl": 19,
+    "decimals": 2,
+    "form": "F4",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 35,
+    "row": 38,
+    "group": "功能檢驗",
+    "name": "左右高低差",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 0,
+    "usl": 6,
+    "lsl": 0,
+    "decimals": 2,
+    "form": "F5",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 36,
+    "row": 39,
+    "group": "外观檢驗",
+    "name": "孔位及周邊不可有毛刺",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 37,
+    "row": 40,
+    "group": "外观檢驗",
+    "name": "不允許油污，水漬",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 38,
+    "row": 41,
+    "group": "外观檢驗",
+    "name": "整体结构正确",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 39,
+    "row": 42,
+    "group": "外观檢驗",
+    "name": "压铸件不可有毛刺，缺料，重影，裂纹，油污等",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 40,
+    "row": 43,
+    "group": "外观檢驗",
+    "name": "塑胶件不可有裂纹，缺料，划伤，碰伤，色差等",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F9",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 41,
+    "row": 44,
+    "group": "外观檢驗",
+    "name": "整体产品外观不可有脏污、刮伤、划伤",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 42,
+    "row": 45,
+    "group": "外观檢驗",
+    "name": "同一料件外觀顏色均勻；外觀鐵件不可生鏽",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 43,
+    "row": 46,
+    "group": "外观檢驗",
+    "name": "目视压铸毛无边、毛刺、缺料现象",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 44,
+    "row": 47,
+    "group": "外观檢驗",
+    "name": "目视产品无色差现象",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F9",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 45,
+    "row": 48,
+    "group": "外观檢驗",
+    "name": "沖壓鐵件斷面交貨時不得生鏽，需塗防鏽油",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 46,
+    "row": 49,
+    "group": "条码/标签",
+    "name": "確認外箱標籤信息是否正確，包括：生產日期、料號、數量、客戶等。",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 47,
+    "row": 50,
+    "group": "条码/标签",
+    "name": "條碼及標籤印刷字跡清晰，内容正确，不可有破損；條碼表面不可有髒污現象；",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 48,
+    "row": 51,
+    "group": "包装檢驗",
+    "name": "確認產品包裝是否符合標準規範（需檢查袋子PN料號與圖示是否相符）",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 49,
+    "row": 52,
+    "group": "包装檢驗",
+    "name": "包装袋完整无脏污，印刷内容正确清晰",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 50,
+    "row": 53,
+    "group": "包装檢驗",
+    "name": "包裝箱不可有破損現象，需擺放整齊",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 51,
+    "row": 54,
+    "group": "包装檢驗",
+    "name": "產品裝箱時需擺放整齊，不可有凌亂、短裝、錯裝等現象；",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 52,
+    "row": 55,
+    "group": "包装檢驗",
+    "name": "包裝箱内數量与外箱标签，工单数量一致",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 53,
+    "row": 56,
+    "group": "包装檢驗",
+    "name": "包裝袋为珍珠棉袋时，一律使用美纹胶带封口",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 54,
+    "row": 57,
+    "group": "包装檢驗",
+    "name": "包装袋为PE袋时，一律使用透明胶带封口。",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 55,
+    "row": 58,
+    "group": "包装檢驗",
+    "name": "包裝袋不可有破損、油污；包裝袋內不可有異物；",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 56,
+    "row": 59,
+    "group": "其他檢驗",
+    "name": "塑胶表面不可有縮水,頂白,刮痕,流痕,燒焦,色澤不均等缺陷",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 57,
+    "row": 60,
+    "group": "其他檢驗",
+    "name": "安靜環境檢測，動作時不可有異音及卡死現象",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F11",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 58,
+    "row": 61,
+    "group": "其他檢驗",
+    "name": "各功能壽命測試: 經5000次測試後, 衰退值不得超過15%",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F12",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 59,
+    "row": 62,
+    "group": "其他檢驗",
+    "name": "支架与底盘需能轻松实配",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F11",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 60,
+    "row": 63,
+    "group": "其他檢驗",
+    "name": "支架與底座組裝時不得干涉，出貨時需檢驗",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F11",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 61,
+    "row": 64,
+    "group": "其他檢驗",
+    "name": "Swivel 地側鐵件斷面交貨時不得生鏽，需塗防鏽油",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 62,
+    "row": 65,
+    "group": "其他檢驗",
+    "name": "支架與底座組裝時不得干涉，出貨時需檢驗,VESA不得超出鐵件",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F11",
+    "flags": [
+     "no-method"
+    ]
+   }
+  ]
+ },
+ {
+  "id": 3,
+  "partno": "SAS.0991002.11GN",
+  "process": "IPQC",
+  "ver": 1,
+  "source_type": "XLSX",
+  "source_file": "Acme ZX2700QF Lift Hinge___作业标准书_IPQC.xlsx",
+  "doc_no": "",
+  "doc_rev": "2026-12-16",
+  "model": "",
+  "part_name": "Acme ZX2700QF Lift Hinge",
+  "sampling": null,
+  "created_at": "2026-12-16T00:00:00Z",
+  "created_by": "test",
+  "items": [
+   {
+    "seq": 1,
+    "row": 4,
+    "group": "功能檢驗",
+    "name": "Tilt（上推）",
+    "unit": "kgf",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 0,
+    "usl": 2.8,
+    "lsl": 1.2,
+    "decimals": 2,
+    "form": "F3",
+    "flags": [
+     "nominal-zero",
+     "no-method"
+    ]
+   },
+   {
+    "seq": 2,
+    "row": 5,
+    "group": "功能檢驗",
+    "name": "Tilt（下推）",
+    "unit": "kgf",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 0,
+    "usl": 2.8,
+    "lsl": 1.2,
+    "decimals": 2,
+    "form": "F3",
+    "flags": [
+     "nominal-zero",
+     "no-method"
+    ]
+   },
+   {
+    "seq": 3,
+    "row": 6,
+    "group": "功能檢驗",
+    "name": "Lift（下压）",
+    "unit": "kgf",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 0,
+    "usl": 2.8,
+    "lsl": 1.2,
+    "decimals": 2,
+    "form": "F3",
+    "flags": [
+     "nominal-zero",
+     "no-method"
+    ]
+   },
+   {
+    "seq": 4,
+    "row": 7,
+    "group": "功能檢驗",
+    "name": "SWIVEL（右旋）",
+    "unit": "°",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 20,
+    "usl": 21,
+    "lsl": 19,
+    "decimals": 2,
+    "form": "F4",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 5,
+    "row": 8,
+    "group": "功能檢驗",
+    "name": "Lift（上拉）",
+    "unit": "kgf",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 0,
+    "usl": 2.8,
+    "lsl": 1.2,
+    "decimals": 2,
+    "form": "F3",
+    "flags": [
+     "nominal-zero",
+     "no-method"
+    ]
+   },
+   {
+    "seq": 6,
+    "row": 9,
+    "group": "功能檢驗",
+    "name": "SWIVEL（左旋）",
+    "unit": "°",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 20,
+    "usl": 21,
+    "lsl": 19,
+    "decimals": 2,
+    "form": "F4",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 7,
+    "row": 10,
+    "group": "功能檢驗",
+    "name": "前倾角度",
+    "unit": "°",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": -0.5,
+    "usl": 0.5,
+    "lsl": -1.5,
+    "decimals": 2,
+    "form": "F4",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 8,
+    "row": 11,
+    "group": "功能檢驗",
+    "name": "后仰角度",
+    "unit": "°",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 21,
+    "usl": 22,
+    "lsl": 20,
+    "decimals": 2,
+    "form": "F4",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 9,
+    "row": 12,
+    "group": "功能檢驗",
+    "name": "高底差",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 0,
+    "usl": 0,
+    "lsl": 0,
+    "decimals": 2,
+    "form": "F5",
+    "flags": [
+     "usl-equals-lsl",
+     "no-method"
+    ]
+   },
+   {
+    "seq": 10,
+    "row": 13,
+    "group": "功能檢驗",
+    "name": "lift行程",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 110,
+    "usl": 115,
+    "lsl": 105,
+    "decimals": 2,
+    "form": "F1",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 11,
+    "row": 14,
+    "group": "功能檢驗",
+    "name": "SWIVEL（左推）",
+    "unit": "kgf",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 0,
+    "usl": 1.2,
+    "lsl": 0.6,
+    "decimals": 2,
+    "form": "F3",
+    "flags": [
+     "nominal-zero",
+     "no-method"
+    ]
+   },
+   {
+    "seq": 12,
+    "row": 15,
+    "group": "外观檢驗",
+    "name": "压铸件不可有毛刺，缺料，重影，裂纹，油污等",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 13,
+    "row": 16,
+    "group": "外观檢驗",
+    "name": "铁件不可生锈，腐蚀，变形",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 14,
+    "row": 17,
+    "group": "外观檢驗",
+    "name": "各种小五金件需实物与料号相符合，不可用错",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 15,
+    "row": 18,
+    "group": "外观檢驗",
+    "name": "同一料件外觀顏色均勻；外觀鐵件不可生鏽",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 16,
+    "row": 19,
+    "group": "外观檢驗",
+    "name": "目视压铸毛无边、毛刺、缺料现象",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 17,
+    "row": 20,
+    "group": "外观檢驗",
+    "name": "螺帽不可松动，缺少，生锈，滑牙",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 18,
+    "row": 21,
+    "group": "外观檢驗",
+    "name": "冲压件不可有毛刺，缺料，重影，裂纹，油污等",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 19,
+    "row": 22,
+    "group": "外观檢驗",
+    "name": "沖壓鐵件斷面交貨時不得生鏽，需塗防鏽油",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   }
+  ]
+ },
+ {
+  "id": 4,
+  "partno": "SAS.0991002.13GN",
+  "process": "FQC",
+  "ver": 1,
+  "source_type": "XLSX",
+  "source_file": "Acme ZX2700QF Riser 6E.99202.011(SKD)___作业标准书_FQC.xlsx",
+  "doc_no": "",
+  "doc_rev": "2026-12-16",
+  "model": "",
+  "part_name": "Acme ZX2700QF Riser 6E.99202.011(SKD)",
+  "sampling": null,
+  "created_at": "2026-12-16T00:00:00Z",
+  "created_by": "test",
+  "items": [
+   {
+    "seq": 1,
+    "row": 4,
+    "group": "尺寸檢驗",
+    "name": "升降行程",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 110,
+    "usl": 115,
+    "lsl": 105,
+    "decimals": 2,
+    "form": "F1",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 2,
+    "row": 5,
+    "group": "尺寸檢驗",
+    "name": "GAP",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 0,
+    "usl": 0.5,
+    "lsl": 0.2,
+    "decimals": 2,
+    "form": "F2",
+    "flags": [
+     "nominal-zero",
+     "no-method"
+    ]
+   },
+   {
+    "seq": 3,
+    "row": 6,
+    "group": "尺寸檢驗",
+    "name": "GAP",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 0,
+    "usl": 3.5,
+    "lsl": 3.1,
+    "decimals": 2,
+    "form": "F2",
+    "flags": [
+     "nominal-zero",
+     "no-method"
+    ]
+   },
+   {
+    "seq": 4,
+    "row": 7,
+    "group": "尺寸檢驗",
+    "name": "GAP",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 0,
+    "usl": 5.2,
+    "lsl": 4.8,
+    "decimals": 2,
+    "form": "F2",
+    "flags": [
+     "nominal-zero",
+     "no-method"
+    ]
+   },
+   {
+    "seq": 5,
+    "row": 8,
+    "group": "尺寸檢驗",
+    "name": "STEP",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 0,
+    "usl": 0,
+    "lsl": -0.2,
+    "decimals": 2,
+    "form": "F2",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 6,
+    "row": 9,
+    "group": "尺寸檢驗",
+    "name": "GAP",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 0,
+    "usl": 0.45,
+    "lsl": 0.05,
+    "decimals": 2,
+    "form": "F2",
+    "flags": [
+     "nominal-zero",
+     "no-method"
+    ]
+   },
+   {
+    "seq": 7,
+    "row": 10,
+    "group": "尺寸檢驗",
+    "name": "STEP",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 0,
+    "usl": 0.4,
+    "lsl": 0,
+    "decimals": 2,
+    "form": "F2",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 8,
+    "row": 11,
+    "group": "尺寸檢驗",
+    "name": "GAP",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 0,
+    "usl": 0.45,
+    "lsl": 0.05,
+    "decimals": 2,
+    "form": "F2",
+    "flags": [
+     "nominal-zero",
+     "no-method"
+    ]
+   },
+   {
+    "seq": 9,
+    "row": 12,
+    "group": "尺寸檢驗",
+    "name": "STEP",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 0,
+    "usl": 0,
+    "lsl": -0.2,
+    "decimals": 2,
+    "form": "F2",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 10,
+    "row": 13,
+    "group": "尺寸檢驗",
+    "name": "STEP",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 0,
+    "usl": 0,
+    "lsl": -0.2,
+    "decimals": 2,
+    "form": "F2",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 11,
+    "row": 14,
+    "group": "尺寸檢驗",
+    "name": "GAP",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 0,
+    "usl": 1,
+    "lsl": 0.6,
+    "decimals": 2,
+    "form": "F2",
+    "flags": [
+     "nominal-zero",
+     "no-method"
+    ]
+   },
+   {
+    "seq": 12,
+    "row": 15,
+    "group": "尺寸檢驗",
+    "name": "尺寸",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 121.27,
+    "usl": 121.42,
+    "lsl": 121.12,
+    "decimals": 2,
+    "form": "F1",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 13,
+    "row": 16,
+    "group": "尺寸檢驗",
+    "name": "尺寸",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 14.4,
+    "usl": 14.55,
+    "lsl": 14.25,
+    "decimals": 2,
+    "form": "F1",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 14,
+    "row": 17,
+    "group": "尺寸檢驗",
+    "name": "GAP",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 0,
+    "usl": 0.45,
+    "lsl": 0.05,
+    "decimals": 2,
+    "form": "F2",
+    "flags": [
+     "nominal-zero",
+     "no-method"
+    ]
+   },
+   {
+    "seq": 15,
+    "row": 18,
+    "group": "尺寸檢驗",
+    "name": "变形度",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 0,
+    "usl": 0.2,
+    "lsl": 0,
+    "decimals": 2,
+    "form": "F1",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 16,
+    "row": 19,
+    "group": "尺寸檢驗",
+    "name": "尺寸",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 0,
+    "usl": null,
+    "lsl": 10,
+    "decimals": 2,
+    "form": "F1",
+    "flags": [
+     "one-sided-upper",
+     "nominal-zero",
+     "no-method"
+    ]
+   },
+   {
+    "seq": 17,
+    "row": 20,
+    "group": "尺寸檢驗",
+    "name": "尺寸",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 5.13,
+    "usl": 5.28,
+    "lsl": 4.98,
+    "decimals": 2,
+    "form": "F1",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 18,
+    "row": 21,
+    "group": "尺寸檢驗",
+    "name": "C角",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 0.3,
+    "usl": 0.3,
+    "lsl": 0.3,
+    "decimals": 2,
+    "form": "F1",
+    "flags": [
+     "usl-equals-lsl",
+     "no-method"
+    ]
+   },
+   {
+    "seq": 19,
+    "row": 22,
+    "group": "尺寸檢驗",
+    "name": "C角",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 0.8,
+    "usl": 0.8,
+    "lsl": 0.8,
+    "decimals": 2,
+    "form": "F1",
+    "flags": [
+     "usl-equals-lsl",
+     "no-method"
+    ]
+   },
+   {
+    "seq": 20,
+    "row": 23,
+    "group": "尺寸檢驗",
+    "name": "GAP",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 0,
+    "usl": 0.45,
+    "lsl": 0.05,
+    "decimals": 2,
+    "form": "F2",
+    "flags": [
+     "nominal-zero",
+     "no-method"
+    ]
+   },
+   {
+    "seq": 21,
+    "row": 24,
+    "group": "尺寸檢驗",
+    "name": "尺寸",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 5.13,
+    "usl": 5.28,
+    "lsl": 4.98,
+    "decimals": 2,
+    "form": "F1",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 22,
+    "row": 25,
+    "group": "尺寸檢驗",
+    "name": "尺寸",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 121.6,
+    "usl": 121.6,
+    "lsl": 121.4,
+    "decimals": 2,
+    "form": "F1",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 23,
+    "row": 26,
+    "group": "尺寸檢驗",
+    "name": "STEP",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 0,
+    "usl": 0.7,
+    "lsl": -0.3,
+    "decimals": 2,
+    "form": "F2",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 24,
+    "row": 27,
+    "group": "尺寸檢驗",
+    "name": "STEP",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 0,
+    "usl": 0.3,
+    "lsl": -0.3,
+    "decimals": 2,
+    "form": "F2",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 25,
+    "row": 28,
+    "group": "尺寸檢驗",
+    "name": "尺寸",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 121.27,
+    "usl": 121.42,
+    "lsl": 121.12,
+    "decimals": 2,
+    "form": "F1",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 26,
+    "row": 29,
+    "group": "功能檢驗",
+    "name": "面板重量",
+    "unit": "",
+    "cls": "MA",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 27,
+    "row": 30,
+    "group": "功能檢驗",
+    "name": "TILT（上推力）",
+    "unit": "kgf",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 0,
+    "usl": 2.8,
+    "lsl": 1.2,
+    "decimals": 2,
+    "form": "F3",
+    "flags": [
+     "nominal-zero",
+     "no-method"
+    ]
+   },
+   {
+    "seq": 28,
+    "row": 31,
+    "group": "功能檢驗",
+    "name": "LIFT（上拉力）",
+    "unit": "kgf",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 0,
+    "usl": 2.8,
+    "lsl": 1.2,
+    "decimals": 2,
+    "form": "F3",
+    "flags": [
+     "nominal-zero",
+     "no-method"
+    ]
+   },
+   {
+    "seq": 29,
+    "row": 32,
+    "group": "功能檢驗",
+    "name": "TILT（下推力）",
+    "unit": "kgf",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 0,
+    "usl": 2.8,
+    "lsl": 1.2,
+    "decimals": 2,
+    "form": "F3",
+    "flags": [
+     "nominal-zero",
+     "no-method"
+    ]
+   },
+   {
+    "seq": 30,
+    "row": 33,
+    "group": "功能檢驗",
+    "name": "前倾角度",
+    "unit": "°",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": -5,
+    "usl": -4,
+    "lsl": -6,
+    "decimals": 2,
+    "form": "F4",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 31,
+    "row": 34,
+    "group": "功能檢驗",
+    "name": "后仰角度",
+    "unit": "°",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 21,
+    "usl": 22,
+    "lsl": 20,
+    "decimals": 2,
+    "form": "F4",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 32,
+    "row": 35,
+    "group": "功能檢驗",
+    "name": "LIFT（下压力）",
+    "unit": "kgf",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 0,
+    "usl": 2.8,
+    "lsl": 1.2,
+    "decimals": 2,
+    "form": "F3",
+    "flags": [
+     "nominal-zero",
+     "no-method"
+    ]
+   },
+   {
+    "seq": 33,
+    "row": 36,
+    "group": "功能檢驗",
+    "name": "SWIVEL（左/右推力）",
+    "unit": "kgf",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 0,
+    "usl": 1.2,
+    "lsl": 0.6,
+    "decimals": 2,
+    "form": "F3",
+    "flags": [
+     "nominal-zero",
+     "no-method"
+    ]
+   },
+   {
+    "seq": 34,
+    "row": 37,
+    "group": "功能檢驗",
+    "name": "SWIVEL（左/右角度）",
+    "unit": "°",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 20,
+    "usl": 21,
+    "lsl": 19,
+    "decimals": 2,
+    "form": "F4",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 35,
+    "row": 38,
+    "group": "功能檢驗",
+    "name": "左右高低差",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 0,
+    "usl": 6,
+    "lsl": 0,
+    "decimals": 2,
+    "form": "F5",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 36,
+    "row": 39,
+    "group": "外观檢驗",
+    "name": "孔位及周邊不可有毛刺",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 37,
+    "row": 40,
+    "group": "外观檢驗",
+    "name": "不允許油污，水漬",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 38,
+    "row": 41,
+    "group": "外观檢驗",
+    "name": "整体结构正确",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 39,
+    "row": 42,
+    "group": "外观檢驗",
+    "name": "压铸件不可有毛刺，缺料，重影，裂纹，油污等",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 40,
+    "row": 43,
+    "group": "外观檢驗",
+    "name": "塑胶件不可有裂纹，缺料，划伤，碰伤，色差等",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F9",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 41,
+    "row": 44,
+    "group": "外观檢驗",
+    "name": "整体产品外观不可有脏污、刮伤、划伤",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 42,
+    "row": 45,
+    "group": "外观檢驗",
+    "name": "同一料件外觀顏色均勻；外觀鐵件不可生鏽",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 43,
+    "row": 46,
+    "group": "外观檢驗",
+    "name": "目视压铸毛无边、毛刺、缺料现象",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 44,
+    "row": 47,
+    "group": "外观檢驗",
+    "name": "目视产品无色差现象",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F9",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 45,
+    "row": 48,
+    "group": "外观檢驗",
+    "name": "沖壓鐵件斷面交貨時不得生鏽，需塗防鏽油",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 46,
+    "row": 49,
+    "group": "条码/标签",
+    "name": "確認外箱標籤信息是否正確，包括：生產日期、料號、數量、客戶等。",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 47,
+    "row": 50,
+    "group": "条码/标签",
+    "name": "條碼及標籤印刷字跡清晰，内容正确，不可有破損；條碼表面不可有髒污現象；",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 48,
+    "row": 51,
+    "group": "包装檢驗",
+    "name": "確認產品包裝是否符合標準規範（需檢查袋子PN料號與圖示是否相符）",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 49,
+    "row": 52,
+    "group": "包装檢驗",
+    "name": "包装袋完整无脏污，印刷内容正确清晰",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 50,
+    "row": 53,
+    "group": "包装檢驗",
+    "name": "包裝箱不可有破損現象，需擺放整齊",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 51,
+    "row": 54,
+    "group": "包装檢驗",
+    "name": "產品裝箱時需擺放整齊，不可有凌亂、短裝、錯裝等現象；",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 52,
+    "row": 55,
+    "group": "包装檢驗",
+    "name": "包裝箱内數量与外箱标签，工单数量一致",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 53,
+    "row": 56,
+    "group": "包装檢驗",
+    "name": "包裝袋为珍珠棉袋时，一律使用美纹胶带封口",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 54,
+    "row": 57,
+    "group": "包装檢驗",
+    "name": "包装袋为PE袋时，一律使用透明胶带封口。",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 55,
+    "row": 58,
+    "group": "包装檢驗",
+    "name": "包裝袋不可有破損、油污；包裝袋內不可有異物；",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 56,
+    "row": 59,
+    "group": "其他檢驗",
+    "name": "塑胶表面不可有縮水,頂白,刮痕,流痕,燒焦,色澤不均等缺陷",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 57,
+    "row": 60,
+    "group": "其他檢驗",
+    "name": "安靜環境檢測，動作時不可有異音及卡死現象",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F11",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 58,
+    "row": 61,
+    "group": "其他檢驗",
+    "name": "各功能壽命測試: 經5000次測試後, 衰退值不得超過15%",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F12",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 59,
+    "row": 62,
+    "group": "其他檢驗",
+    "name": "支架与底盘需能轻松实配",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F11",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 60,
+    "row": 63,
+    "group": "其他檢驗",
+    "name": "支架與底座組裝時不得干涉，出貨時需檢驗",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F11",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 61,
+    "row": 64,
+    "group": "其他檢驗",
+    "name": "Swivel 地側鐵件斷面交貨時不得生鏽，需塗防鏽油",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 62,
+    "row": 65,
+    "group": "其他檢驗",
+    "name": "支架與底座組裝時不得干涉，出貨時需檢驗,VESA不得超出鐵件",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F11",
+    "flags": [
+     "no-method"
+    ]
+   }
+  ]
+ },
+ {
+  "id": 5,
+  "partno": "S51.0991000.18G02",
+  "process": "IQC",
+  "ver": 1,
+  "source_type": "XLSX",
+  "source_file": "VESA板 SPCC T2.0 黑色 電著 Acme ZX2700QF _ 作业标准书_IQC.xlsx",
+  "doc_no": "",
+  "doc_rev": "2026-12-16",
+  "model": "",
+  "part_name": "VESA板 SPCC T2.0 黑色 電著 Acme ZX2700QF",
+  "sampling": null,
+  "created_at": "2026-12-16T00:00:00Z",
+  "created_by": "test",
+  "items": [
+   {
+    "seq": 1,
+    "row": 4,
+    "group": "尺寸檢驗",
+    "name": "12.",
+    "unit": "mm",
+    "cls": "CR",
+    "method": "",
+    "kind": "quant",
+    "nominal": 12.5,
+    "usl": 12.6,
+    "lsl": 12.4,
+    "decimals": 2,
+    "form": "F1",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 2,
+    "row": 5,
+    "group": "尺寸檢驗",
+    "name": "4.",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 0.3,
+    "usl": 0.35,
+    "lsl": 0.25,
+    "decimals": 2,
+    "form": "F1",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 3,
+    "row": 6,
+    "group": "尺寸檢驗",
+    "name": "5.",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 60.1,
+    "usl": 60.2,
+    "lsl": 60,
+    "decimals": 2,
+    "form": "F1",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 4,
+    "row": 7,
+    "group": "尺寸檢驗",
+    "name": "6.",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 85,
+    "usl": 85.3,
+    "lsl": 84.7,
+    "decimals": 2,
+    "form": "F1",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 5,
+    "row": 8,
+    "group": "尺寸檢驗",
+    "name": "8.",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 55.2,
+    "usl": 55.25,
+    "lsl": 55.15,
+    "decimals": 2,
+    "form": "F1",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 6,
+    "row": 9,
+    "group": "尺寸檢驗",
+    "name": "9.",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 3.1,
+    "usl": 3.15,
+    "lsl": 3.05,
+    "decimals": 2,
+    "form": "F1",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 7,
+    "row": 10,
+    "group": "尺寸檢驗",
+    "name": "17.",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 3,
+    "usl": 3.1,
+    "lsl": 2.9,
+    "decimals": 2,
+    "form": "F1",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 8,
+    "row": 11,
+    "group": "尺寸檢驗",
+    "name": "10.",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 110.4,
+    "usl": 110.5,
+    "lsl": 110.3,
+    "decimals": 2,
+    "form": "F1",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 9,
+    "row": 12,
+    "group": "尺寸檢驗",
+    "name": "11.",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 0,
+    "usl": 0.1,
+    "lsl": 0,
+    "decimals": 2,
+    "form": "F1",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 10,
+    "row": 13,
+    "group": "尺寸檢驗",
+    "name": "1.",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 2,
+    "usl": 2.05,
+    "lsl": 1.95,
+    "decimals": 2,
+    "form": "F1",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 11,
+    "row": 14,
+    "group": "尺寸檢驗",
+    "name": "2.",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 117.6,
+    "usl": 117.7,
+    "lsl": 117.5,
+    "decimals": 2,
+    "form": "F1",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 12,
+    "row": 15,
+    "group": "尺寸檢驗",
+    "name": "7.",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 10,
+    "usl": 10.1,
+    "lsl": 10,
+    "decimals": 2,
+    "form": "F1",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 13,
+    "row": 16,
+    "group": "尺寸檢驗",
+    "name": "18.",
+    "unit": "°",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 2,
+    "usl": 3,
+    "lsl": 1,
+    "decimals": 2,
+    "form": "F4",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 14,
+    "row": 17,
+    "group": "尺寸檢驗",
+    "name": "3.",
+    "unit": "mm",
+    "cls": "CR",
+    "method": "",
+    "kind": "quant",
+    "nominal": 3.9,
+    "usl": 3.95,
+    "lsl": 3.85,
+    "decimals": 2,
+    "form": "F1",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 15,
+    "row": 18,
+    "group": "尺寸檢驗",
+    "name": "變形",
+    "unit": "",
+    "cls": "MA",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 16,
+    "row": 19,
+    "group": "尺寸檢驗",
+    "name": "治具檢測",
+    "unit": "",
+    "cls": "MA",
+    "method": "",
+    "kind": "qual",
+    "form": "F10",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 17,
+    "row": 20,
+    "group": "尺寸檢驗",
+    "name": "13.",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 3.1,
+    "usl": 3.2,
+    "lsl": 3,
+    "decimals": 2,
+    "form": "F1",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 18,
+    "row": 21,
+    "group": "尺寸檢驗",
+    "name": "14.",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 57.3,
+    "usl": 57.4,
+    "lsl": 57.2,
+    "decimals": 2,
+    "form": "F1",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 19,
+    "row": 22,
+    "group": "尺寸檢驗",
+    "name": "15.",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 56,
+    "usl": 56.1,
+    "lsl": 55.9,
+    "decimals": 2,
+    "form": "F1",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 20,
+    "row": 23,
+    "group": "尺寸檢驗",
+    "name": "16.",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 4.5,
+    "usl": 4.55,
+    "lsl": 4.45,
+    "decimals": 2,
+    "form": "F1",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 21,
+    "row": 24,
+    "group": "尺寸檢驗",
+    "name": "19.",
+    "unit": "",
+    "cls": "MA",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 22,
+    "row": 25,
+    "group": "外观檢驗",
+    "name": "油汙",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 23,
+    "row": 26,
+    "group": "外观檢驗",
+    "name": "毛邊",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 24,
+    "row": 27,
+    "group": "外观檢驗",
+    "name": "刮傷",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 25,
+    "row": 28,
+    "group": "外观檢驗",
+    "name": "GP標識",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F7",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 26,
+    "row": 29,
+    "group": "外观檢驗",
+    "name": "包裝",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 27,
+    "row": 30,
+    "group": "外观檢驗",
+    "name": "材質Sacc",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 28,
+    "row": 31,
+    "group": "外观檢驗",
+    "name": "髒污",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 29,
+    "row": 32,
+    "group": "条码/标签",
+    "name": "編碼核對",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F7",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 30,
+    "row": 33,
+    "group": "条码/标签",
+    "name": "綠色供應商",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F7",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 31,
+    "row": 34,
+    "group": "其他檢驗",
+    "name": "RoHS測試報告編號",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F7",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 32,
+    "row": 35,
+    "group": "其他檢驗",
+    "name": "協力廠商測試報告編號",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F7",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 33,
+    "row": 36,
+    "group": "其他檢驗",
+    "name": "MSDS",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F7",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 34,
+    "row": 37,
+    "group": "其他檢驗",
+    "name": "版本",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F7",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 35,
+    "row": 38,
+    "group": "其他檢驗",
+    "name": "標簽",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   }
+  ]
+ },
+ {
+  "id": 6,
+  "partno": "S52.0991000.1BG01",
+  "process": "IQC",
+  "ver": 1,
+  "source_type": "XLSX",
+  "source_file": "壓鑄支架 ADC12 本色 Acme ZX2700QF _ 作业标准书_IQC.xlsx",
+  "doc_no": "",
+  "doc_rev": "2026-12-16",
+  "model": "",
+  "part_name": "壓鑄支架 ADC12 本色 Acme ZX2700QF",
+  "sampling": null,
+  "created_at": "2026-12-16T00:00:00Z",
+  "created_by": "test",
+  "items": [
+   {
+    "seq": 1,
+    "row": 4,
+    "group": "尺寸檢驗",
+    "name": "2.",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 3.1,
+    "usl": 3.15,
+    "lsl": 3.05,
+    "decimals": 2,
+    "form": "F1",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 2,
+    "row": 5,
+    "group": "尺寸檢驗",
+    "name": "12.",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 3.2,
+    "usl": 3.25,
+    "lsl": 3.15,
+    "decimals": 2,
+    "form": "F1",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 3,
+    "row": 6,
+    "group": "尺寸檢驗",
+    "name": "3.",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 2.5,
+    "usl": 2.55,
+    "lsl": 2.45,
+    "decimals": 2,
+    "form": "F1",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 4,
+    "row": 7,
+    "group": "尺寸檢驗",
+    "name": "13.",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 0,
+    "usl": 0,
+    "lsl": 0,
+    "decimals": 2,
+    "form": "F1",
+    "flags": [
+     "usl-equals-lsl",
+     "no-method"
+    ]
+   },
+   {
+    "seq": 5,
+    "row": 8,
+    "group": "尺寸檢驗",
+    "name": "5.",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 2.7,
+    "usl": 2.75,
+    "lsl": 2.65,
+    "decimals": 2,
+    "form": "F1",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 6,
+    "row": 9,
+    "group": "尺寸檢驗",
+    "name": "14.",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 3.6,
+    "usl": 3.65,
+    "lsl": 3.55,
+    "decimals": 2,
+    "form": "F1",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 7,
+    "row": 10,
+    "group": "尺寸檢驗",
+    "name": "6.",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 33,
+    "usl": 33.1,
+    "lsl": 32.9,
+    "decimals": 2,
+    "form": "F1",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 8,
+    "row": 11,
+    "group": "尺寸檢驗",
+    "name": "7",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 24.31,
+    "usl": 24.31,
+    "lsl": 24.11,
+    "decimals": 2,
+    "form": "F1",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 9,
+    "row": 12,
+    "group": "尺寸檢驗",
+    "name": "8.",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 4.8,
+    "usl": 4.85,
+    "lsl": 4.75,
+    "decimals": 2,
+    "form": "F1",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 10,
+    "row": 13,
+    "group": "尺寸檢驗",
+    "name": "17.",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 4.2,
+    "usl": 4.25,
+    "lsl": 4.15,
+    "decimals": 2,
+    "form": "F1",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 11,
+    "row": 14,
+    "group": "尺寸檢驗",
+    "name": "11.",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 24.31,
+    "usl": 24.31,
+    "lsl": 24.11,
+    "decimals": 2,
+    "form": "F1",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 12,
+    "row": 15,
+    "group": "尺寸檢驗",
+    "name": "4.",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 182.5,
+    "usl": 182.6,
+    "lsl": 182.4,
+    "decimals": 2,
+    "form": "F1",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 13,
+    "row": 16,
+    "group": "尺寸檢驗",
+    "name": "20.",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 42.27,
+    "usl": 42.37,
+    "lsl": 42.17,
+    "decimals": 2,
+    "form": "F1",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 14,
+    "row": 17,
+    "group": "尺寸檢驗",
+    "name": "1.",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 42.15,
+    "usl": 42.25,
+    "lsl": 42.05,
+    "decimals": 2,
+    "form": "F1",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 15,
+    "row": 18,
+    "group": "尺寸檢驗",
+    "name": "15.",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 45.42,
+    "usl": 45.52,
+    "lsl": 45.32,
+    "decimals": 2,
+    "form": "F1",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 16,
+    "row": 19,
+    "group": "尺寸檢驗",
+    "name": "16.",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 4.5,
+    "usl": 4.5,
+    "lsl": 4.5,
+    "decimals": 2,
+    "form": "F1",
+    "flags": [
+     "usl-equals-lsl",
+     "no-method"
+    ]
+   },
+   {
+    "seq": 17,
+    "row": 20,
+    "group": "尺寸檢驗",
+    "name": "18.",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 5.55,
+    "usl": 5.6,
+    "lsl": 5.5,
+    "decimals": 2,
+    "form": "F1",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 18,
+    "row": 21,
+    "group": "尺寸檢驗",
+    "name": "19.",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 5.64,
+    "usl": 5.69,
+    "lsl": 5.59,
+    "decimals": 2,
+    "form": "F1",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 19,
+    "row": 22,
+    "group": "尺寸檢驗",
+    "name": "21.",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 351.34,
+    "usl": 351.59,
+    "lsl": 351.09,
+    "decimals": 2,
+    "form": "F1",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 20,
+    "row": 23,
+    "group": "尺寸檢驗",
+    "name": "10.",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 22.62,
+    "usl": 22.62,
+    "lsl": 22.42,
+    "decimals": 2,
+    "form": "F1",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 21,
+    "row": 24,
+    "group": "外观檢驗",
+    "name": "髒汙",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 22,
+    "row": 25,
+    "group": "外观檢驗",
+    "name": "刮傷",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 23,
+    "row": 26,
+    "group": "外观檢驗",
+    "name": "GP標識",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F7",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 24,
+    "row": 27,
+    "group": "外观檢驗",
+    "name": "毛邊",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 25,
+    "row": 28,
+    "group": "外观檢驗",
+    "name": "包裝",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 26,
+    "row": 29,
+    "group": "外观檢驗",
+    "name": "變形",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 27,
+    "row": 30,
+    "group": "条码/标签",
+    "name": "綠色供應商",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F7",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 28,
+    "row": 31,
+    "group": "条码/标签",
+    "name": "編碼核對",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F7",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 29,
+    "row": 32,
+    "group": "其他檢驗",
+    "name": "RoHS測試報告編號",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F7",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 30,
+    "row": 33,
+    "group": "其他檢驗",
+    "name": "版本",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F7",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 31,
+    "row": 34,
+    "group": "其他檢驗",
+    "name": "標簽",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 32,
+    "row": 35,
+    "group": "其他檢驗",
+    "name": "MSDS",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F7",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 33,
+    "row": 36,
+    "group": "其他檢驗",
+    "name": "協力廠商測試報告編號",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F7",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 34,
+    "row": 37,
+    "group": "重量",
+    "name": "22.",
+    "unit": "g",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 792.47,
+    "usl": 792.52,
+    "lsl": 792.42,
+    "decimals": 2,
+    "form": "F8",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 35,
+    "row": 38,
+    "group": "螺纹",
+    "name": "9.",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 0,
+    "usl": 0,
+    "lsl": 0,
+    "decimals": 2,
+    "form": "F10",
+    "flags": [
+     "usl-equals-lsl",
+     "no-method"
+    ]
+   }
+  ]
+ },
+ {
+  "id": 7,
+  "partno": "S53.0991000.16G01",
+  "process": "IQC",
+  "ver": 1,
+  "source_type": "XLSX",
+  "source_file": "底盤下蓋 ABS 黑色 咬花 Acme ZX2700QF ____作业标准书_IQC.xlsx",
+  "doc_no": "",
+  "doc_rev": "2026-12-16",
+  "model": "",
+  "part_name": "底盤下蓋 ABS 黑色 咬花 Acme ZX2700QF",
+  "sampling": null,
+  "created_at": "2026-12-16T00:00:00Z",
+  "created_by": "test",
+  "items": [
+   {
+    "seq": 1,
+    "row": 4,
+    "group": "尺寸檢驗",
+    "name": "3.",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 135,
+    "usl": 135.15,
+    "lsl": 134.85,
+    "decimals": 2,
+    "form": "F1",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 2,
+    "row": 5,
+    "group": "尺寸檢驗",
+    "name": "8.",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 56.33,
+    "usl": 56.43,
+    "lsl": 56.23,
+    "decimals": 2,
+    "form": "F1",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 3,
+    "row": 6,
+    "group": "尺寸檢驗",
+    "name": "9.",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 62.59,
+    "usl": 62.69,
+    "lsl": 62.49,
+    "decimals": 2,
+    "form": "F1",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 4,
+    "row": 7,
+    "group": "尺寸檢驗",
+    "name": "10.",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 0,
+    "usl": 0.3,
+    "lsl": 0,
+    "decimals": 2,
+    "form": "F1",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 5,
+    "row": 8,
+    "group": "尺寸檢驗",
+    "name": "1.",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 37.49,
+    "usl": 37.59,
+    "lsl": 37.39,
+    "decimals": 2,
+    "form": "F1",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 6,
+    "row": 9,
+    "group": "尺寸檢驗",
+    "name": "2.",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 3.5,
+    "usl": 3.55,
+    "lsl": 3.45,
+    "decimals": 2,
+    "form": "F1",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 7,
+    "row": 10,
+    "group": "尺寸檢驗",
+    "name": "4.",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 20,
+    "usl": 20.1,
+    "lsl": 19.9,
+    "decimals": 2,
+    "form": "F1",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 8,
+    "row": 11,
+    "group": "尺寸檢驗",
+    "name": "變形",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 9,
+    "row": 12,
+    "group": "尺寸檢驗",
+    "name": "5.",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 5,
+    "usl": 5.1,
+    "lsl": 4.9,
+    "decimals": 2,
+    "form": "F1",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 10,
+    "row": 13,
+    "group": "尺寸檢驗",
+    "name": "6.",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 10.55,
+    "usl": 10.65,
+    "lsl": 10.45,
+    "decimals": 2,
+    "form": "F1",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 11,
+    "row": 14,
+    "group": "尺寸檢驗",
+    "name": "7.",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 30.67,
+    "usl": 30.77,
+    "lsl": 30.57,
+    "decimals": 2,
+    "form": "F1",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 12,
+    "row": 15,
+    "group": "外观檢驗",
+    "name": "材質",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 13,
+    "row": 16,
+    "group": "外观檢驗",
+    "name": "髒污",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 14,
+    "row": 17,
+    "group": "外观檢驗",
+    "name": "毛邊",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 15,
+    "row": 18,
+    "group": "外观檢驗",
+    "name": "包裝",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 16,
+    "row": 19,
+    "group": "外观檢驗",
+    "name": "刮傷",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 17,
+    "row": 20,
+    "group": "条码/标签",
+    "name": "標簽",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F6",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 18,
+    "row": 21,
+    "group": "条码/标签",
+    "name": "GP標識",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F7",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 19,
+    "row": 22,
+    "group": "条码/标签",
+    "name": "編碼核對",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F7",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 20,
+    "row": 23,
+    "group": "条码/标签",
+    "name": "綠色供應商",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F7",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 21,
+    "row": 24,
+    "group": "其他檢驗",
+    "name": "協力廠商測試報告編號",
+    "unit": "",
+    "cls": "MA",
+    "method": "",
+    "kind": "qual",
+    "form": "F7",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 22,
+    "row": 25,
+    "group": "其他檢驗",
+    "name": "RoHS測試告編號",
+    "unit": "",
+    "cls": "MA",
+    "method": "",
+    "kind": "qual",
+    "form": "F7",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 23,
+    "row": 26,
+    "group": "其他檢驗",
+    "name": "MSDS",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F7",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 24,
+    "row": 27,
+    "group": "其他檢驗",
+    "name": "版本",
+    "unit": "",
+    "cls": "MI",
+    "method": "",
+    "kind": "qual",
+    "form": "F7",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 25,
+    "row": 28,
+    "group": "色差",
+    "name": "11.",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 0,
+    "usl": 1,
+    "lsl": 0,
+    "decimals": 2,
+    "form": "F9",
+    "flags": [
+     "no-method"
+    ]
+   },
+   {
+    "seq": 26,
+    "row": 29,
+    "group": "光泽",
+    "name": "12.",
+    "unit": "mm",
+    "cls": "MA",
+    "method": "",
+    "kind": "quant",
+    "nominal": 0,
+    "usl": 4,
+    "lsl": 2,
+    "decimals": 2,
+    "form": "F9",
+    "flags": [
+     "nominal-zero",
+     "no-method"
+    ]
+   }
+  ]
+ }
+]

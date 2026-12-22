@@ -1,0 +1,55 @@
+# QMS_SF 測試環境
+
+給 PR 1（QMS ⇄ MHR 串接）試用，**不碰正式 Supabase**。
+
+| 項目 | 內容 |
+| --- | --- |
+| 測試 Supabase | `qms-sf-test`（ref `rjxdicfvzmefzsuwhcwu`，東京，免費方案） |
+| 建表＋假資料（新專案） | 依序執行 `TEST_00_schema.sql` → `../sql/QMS_MHR_01_bridge.sql` → `../sql/QMS_SF_*.sql`（照編號）→ `TEST_02_seed.sql`（可重複執行；要帶 `psql -v test_pwd="$QMS_TEST_PW"`） |
+| 舊測試庫升級（261209 前建的） | `TEST_03_upgrade_vendors.sql` → `../sql/QMS_MHR_01_bridge.sql`（可重複執行，不動既有資料） |
+| 測試版網頁 | `bash test/build-test.sh` → `dist-test/index.html`（正式 `index.html` 不改） |
+
+## 登入
+
+- **正式帳號**：工號或 Email＋SyncHub 密碼。網頁交給測試專案的 `oms-login` 後端
+  （`supabase/functions/oms-login`，verify_jwt=false），由它問正式 QMS 的代驗後端 `qms-sso-login-v3`：
+  密碼對不對、OMS 有沒有授權 QMS。不准進就顯示跟正式 QMS 一樣的原因；連不上一律擋下。
+- **權限以正式 QMS 為準**：每次登入都把本人在正式 `qms_profiles` 的廠區、角色、跨廠範圍覆蓋到測試庫，
+  在測試庫手改這些人的權限，下次登入會被蓋掉。要試別的角色請用下面的測試帳號。
+- 對正式 QMS 只做登入、讀自己的權限、登出那張通行證，不寫 QMS 資料表（代驗後端自己的登入紀錄照常產生）。
+- 正式 QMS 的供應商帳號與 `admin@id` 不經這條路，測試環境用不了正式密碼。
+
+## 測試帳號（請用 Email 登入）
+
+| 帳號 | 身分 | 看得到的 MHR 資料 |
+| --- | --- | --- |
+| `sf.qc@test.local` | 蘇州 SF 品檢（刪除權限） | 只有 SF |
+| `sf.view@test.local` | 蘇州 SF 查詢 | 只有 SF |
+| `gt.qc@test.local` | 觀音 GT 品檢 | 只有 GT（用來驗證廠區隔離） |
+| `admin@id.syncmold.com.tw` | QMS 管理員 | 全部 |
+
+密碼不在這個 repo。本機設環境變數 `QMS_TEST_PW`（四個測試帳號共用，向專案負責人索取）。
+輪替時只改環境變數和測試 Supabase 裡的帳號，不要寫回任何檔案。
+
+建帳號或重灌假資料時，讓種子檔從 psql 變數讀這個密碼：
+
+```bash
+psql "$TEST_DB_URL" -v test_pwd="$QMS_TEST_PW" -f test/TEST_02_seed.sql
+```
+
+`test/sf-report-test.js` 同樣讀 `QMS_TEST_PW`，沒設就會停。
+
+## 假資料
+
+- SF 工單：SF-WO-261201（兩個料號）、SF-WO-261205、SF-WO-261208
+- SF 待驗單（pending）：PI-SF-0001 ～ PI-SF-0004；PI-SF-0005 已結案
+- SF 出貨單：SF-SH-261210-01、SF-SH-261210-02、SF-SH-261212-01
+- SF 料號規格：SF-HG-1001、SF-HG-1002、SF-BK-2001
+- GT 對照組：GT-WO-261203、PI-GT-0001、GT-SH-261211-01
+
+## 測試環境的假設（正式上線前要再確認）
+
+- MHR 表只建了串接用到的欄位；廠區對照在 `mhr_vendors`：SF＝「富鴻齊(蘇州)」、GT＝「敬得(觀音)」（kind='in'），另有一家委外廠 OUT1（kind='out'，不對應任何 QMS 廠區）。
+- 管理員：`account_type = 'admin'`，或個人帳號 `qms_role = 'admin'`（「⚫ 全部」）。
+- 檢驗紀錄的權限是「登入就能讀寫」，比正式環境寬鬆；設定頁管的廠區、供應商、人員名單和帳號資料 `qms_profiles` 只有系統管理員名單 `qms_sf_sysadmins` 上的人能改（2026-12-21 起，名單只能用 SQL 改；`admin@id` 測試帳號不在上面，要用它測設定頁得先加進去）。改權限要跑 `test/permission-db-test.js`；MHR 表跟正式一樣只能經 `qms_v_mhr_*` 檢視表讀。
+- 人員管理（admin-users 後端）在測試環境不能用。

@@ -1,0 +1,10 @@
+ort.wasm.min.mjs, ort-wasm-simd-threaded.mjs/.wasm
+  ONNX Runtime Web 1.31.1 - Copyright (c) Microsoft Corporation - MIT License
+  https://github.com/microsoft/onnxruntime
+det.onnx
+  PP-OCRv4 (PaddleOCR, Copyright (c) PaddlePaddle Authors), ONNX conversion by RapidOCR - Apache License 2.0
+  https://github.com/PaddlePaddle/PaddleOCR  https://github.com/RapidAI/RapidOCR
+rec.onnx, keys.txt
+  PP-OCRv5_mobile_rec (PaddleOCR, Copyright (c) PaddlePaddle Authors) - Apache License 2.0
+  Simplified and traditional Chinese, English, Japanese. rec.onnx is inference.onnx, keys.txt is the character_dict of inference.yml, from
+  https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_rec_onnx

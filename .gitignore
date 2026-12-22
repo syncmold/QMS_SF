@@ -1,0 +1,6 @@
+dist-test/
+.env*
+node_modules/
+*.log
+STATUS.md
+Resource/

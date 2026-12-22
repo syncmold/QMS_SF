@@ -1,0 +1,24 @@
+{
+ "_note": "Test-only master data (parts, work orders, vendors), taken from the ZX2700QF reports. The program ships none: tests hand it to the pages as window.QC_LOOKUPS.",
+ "parts": {
+  "S51.0991000.18G02": { "desc": "VESA板 SPCC T2.0 黑色 電著 Acme ZX2700QF", "specVer": "A1.1" },
+  "S52.0991000.1BG01": { "desc": "壓鑄支架 ADC12 本色 Acme ZX2700QF", "specVer": "A1.0" },
+  "S53.0991000.16G01": { "desc": "底盤下蓋 ABS 黑色 咬花 Acme ZX2700QF", "specVer": "A1.0" },
+  "SAS.0991002.11GN": { "desc": "Acme ZX2700QF Column 6E.99202.001", "custPn": "T0AAA, 6E.99202.001", "model": "ZX2700QF" },
+  "SAS.0991002.13GN": { "desc": "Acme ZX2700QF Riser 6E.99202.011(SKD)", "custPn": "T0AAA, 6E.99202.001", "model": "ZX2700QF" },
+  "SAS.0991002.12GN": { "desc": "Acme ZX2700QF Base 6E.99203.001", "custPn": "1TBBB, 6E.99203.001", "model": "ZX2700QF" }
+ },
+ "workOrders": {
+  "NB2601010001D": { "partNo": "SAS.0991002.11GN", "customer": "示例客户电子有限公司", "custCode": "9901", "model": "ZX2700QF" },
+  "NB2601010002D": { "partNo": "SAS.0991002.13GN", "line": "BB08", "customer": "示例客户电子有限公司", "custCode": "9901", "model": "ZX2700QF" },
+  "NB2601010003D": { "partNo": "SAS.0991002.13GN", "line": "BB08", "customer": "示例客户电子有限公司", "custCode": "9901", "model": "ZX2700QF" },
+  "NB2601010004D": { "partNo": "SAS.0991002.12GN", "customer": "示例客户电子有限公司", "custCode": "9901", "model": "ZX2700QF" },
+  "NB2601010005D": { "partNo": "SAS.0991002.11GN", "line": "BB14", "customer": "示例客户电子有限公司", "custCode": "9901", "model": "ZX2700QF" }
+ },
+ "vendors": {
+  "示例供应商一有限公司": { "code": "9911" },
+  "示例供应商二有限公司": { "code": "9912" }
+ },
+ "lines": ["BB08", "BB14"],
+ "people": ["QC01", "QC02", "QE01", "Leader01", "Manager01"]
+}

@@ -1,0 +1,160 @@
+/*
+ * 誰看得到「檢驗標準管理」（原 QMS「修改」以上）和「設定」（只有資料庫名單上的系統管理員）。假登入、假資料，網路全部攔截，不連資料庫。
+ * 這裡只測畫面；真正擋寫入的是資料庫規則，測試在 permission-db-test.js。
+ *   NODE_PATH=<有 playwright 的 node_modules> [BROWSER=msedge] [SHOTS=<資料夾>] node test/permission-ui-test.js
+ */
+'use strict';
+const path = require('path'), fs = require('fs');
+const { chromium } = require('playwright');
+const ROOT = path.resolve(__dirname, '..'), HOST = 'http://qms.test/', SHOTS = process.env.SHOTS;
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript; charset=utf-8', '.mjs': 'application/javascript', '.json': 'application/json; charset=utf-8', '.wasm': 'application/wasm' };
+let fails = 0, checks = 0;
+function ok(c, m) { checks++; if (!c) { fails++; console.log('  FAIL ' + m); } }
+async function open(browser, session, stds) {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } }), errors = [], writes = [];
+  await ctx.route('**/*', (r) => {
+    const q = r.request(), u = new URL(q.url()), json = (b, status) => r.fulfill({ status: status || 200, contentType: 'application/json', body: JSON.stringify(b) });
+    if (/supabase\.co$/.test(u.host)) {
+      const at = u.pathname.replace('/rest/v1/', ''), get = q.method() === 'GET';
+      if (!get) writes.push(q.method() + ' ' + at);
+      if (stds && at === 'qms_site_config' && get) return json([['SF', '蘇州'], ['GT', '觀音'], ['SH', '上海']].map(([code, name], i) => ({ code, name, active: true, sort_order: i })));
+      if (stds && at === 'qms_sf_standards') return json(stds(u.searchParams, get ? null : q.postDataJSON()));
+      return json([]);
+    }
+    if (u.origin + '/' !== HOST) return r.abort();
+    const p = path.join(ROOT, decodeURIComponent(u.pathname).replace(/^\//, '') || 'index.html');
+    if (!p.startsWith(ROOT) || !fs.existsSync(p)) return r.fulfill({ status: 404, body: 'nf' });
+    return r.fulfill({ path: p, contentType: TYPES[path.extname(p)] || 'application/octet-stream' });
+  });
+  await ctx.addInitScript((session) => {
+    if (window !== window.top || sessionStorage.getItem('seeded')) return;
+    const t = new Date().toISOString(); sessionStorage.setItem('seeded', '1');
+    sessionStorage.setItem('qms_session', JSON.stringify(Object.assign({ sso: true, token: 'x', loginAt: t, firstLoginAt: t, site: 'SH' }, session)));
+    localStorage.setItem('qms_users', JSON.stringify({ SH: { [session.userKey]: { name: session.userName, role: session.role } } }));
+  }, session);
+  const page = await ctx.newPage(); page.setDefaultTimeout(8000); const said = [];
+  page.on('pageerror', (e) => errors.push(String(e.stack || e))); page.on('dialog', (d) => { said.push(d.message()); d.accept(); });
+  await page.goto(HOST); await page.waitForFunction(() => getComputedStyle(document.getElementById('main-page')).display !== 'none');
+  await page.waitForTimeout(300);
+  const menu = () => page.evaluate(() => ['std', 'sys', 'sec-admin'].filter((k) => { const e = document.getElementById(k === 'sec-admin' ? 'qs-sec-admin' : 'qs-nav-' + k); return e.getClientRects().length > 0; }).join());
+  const std = async () => { await page.click('#qs-nav-std'); await page.waitForFunction(() => { const f = document.getElementById('std-frame'); return f && f.contentWindow.QcStdPage && f.contentWindow.QcStdPage.state.ready; }); return page.frames().find((f) => /qc-report\/standards/.test(f.url())); };
+  return { ctx, page, errors, writes, said, menu, std, shot: (n) => SHOTS && page.screenshot({ path: path.join(SHOTS, n + '.png') }) };
+}
+const who = (role, more) => Object.assign({ userName: '測試品檢', userKey: 'qc@t', email: 'qc@t', role }, more), BOSS = who('admin', { userName: '測試管理員', userKey: 'boss@t', email: 'boss@t', sysAdmin: true });
+const NO = '匯入檢驗標準需要「修改」以上權限', save = (p) => p.evaluate(() => QSF_HOST.saveStandards([]).then(() => 'saved', (e) => e.userMessage));
+// 從主控台直接叫設定頁的存檔
+const poke = (x) => { x.writes.length = 0; return x.page.evaluate(async () => { document.getElementById('e-site-code').value = 'ZZ01'; document.getElementById('e-site-name').value = 'x'; saveSiteEditor(); saveSupplierList([{ code: 'ZZ', name: 'x' }]); await sbDeleteSite('SH').catch(() => 0); await new Promise((r) => setTimeout(r, 200)); }); };
+
+async function ordinary(browser) {
+  await Promise.all(['query', 'inspector'].map(async (role) => {
+    const x = await open(browser, who(role));
+    ok((await x.menu()) === '', role + ' 選單沒有管理那一區：' + await x.menu());
+    for (const t of ['std', 'sys']) { await x.page.evaluate((t) => switchTab(t), t); ok(!(await x.page.isVisible('#tab-' + t)), role + ' 直接叫也打不開 ' + t); }
+    if (role === 'inspector') { await x.shot('inspector'); for (const l of ['zh-CN', 'vi', 'th', 'zh-TW']) { await x.page.evaluate((l) => setLang(l), l); await x.page.waitForTimeout(80); ok((await x.menu()) === '', l + ' 換語言後還是沒有'); } }
+    await poke(x); ok(!x.writes.length, role + ' 從主控台叫設定的存檔也不會送出：' + x.writes);
+    ok((await save(x.page)) === NO, role + ' 不能匯入');
+    ok(!x.errors.length, role + ' 頁面錯誤 ' + x.errors.slice(0, 2)); await x.ctx.close();
+  }));
+  for (const role of ['editor', 'supervisor']) { const s = await open(browser, who(role, { isSupplier: true, supplierCode: 'S1' })); ok((await s.menu()) === '' && (await save(s.page)) === NO, '供應商的 ' + role + ' 也沒有'); await s.ctx.close(); }
+}
+
+async function importer(browser) {
+  await Promise.all(['editor', 'supervisor', 'admin'].map(async (role) => {
+    const x = await open(browser, who(role)), p = x.page;
+    ok((await x.menu()) === 'std,sec-admin', role + ' 看得到檢驗標準管理，看不到設定：' + await x.menu());
+    const f = await x.std(); ok(await f.isVisible('#btnStd'), role + ' 看得到匯入按鈕'); await x.shot(role);
+    ok((await save(p)) !== NO, role + ' 可以匯入'); ok((await p.evaluate(() => QSF_HOST.canAudit())) === (role === 'admin'), role + ' 稽核只有「全部」看得到');
+    await p.evaluate(() => switchTab('sys')); ok(!(await p.isVisible('#tab-sys')), role + ' 直接叫也打不開設定');
+    await poke(x); ok(!x.writes.length, role + ' 從主控台叫設定的存檔也不會送出：' + x.writes);
+    await p.click('#qs-nav-std'); await p.reload(); await p.waitForTimeout(900); ok(await p.isVisible('#tab-std'), role + ' 重新整理還停在檢驗標準管理');
+    // 正式 QMS 把角色降成「查詢」，下次登入後
+    await p.evaluate(() => { const d = JSON.parse(localStorage.getItem('qms_users')); d.SH['qc@t'].role = 'query'; localStorage.setItem('qms_users', JSON.stringify(d)); });
+    await p.reload(); await p.waitForTimeout(900); ok((await x.menu()) === '' && !(await p.isVisible('#tab-std')) && await p.evaluate(() => qmsAllowedTabs().some((t) => document.getElementById('tab-' + t).getClientRects().length > 0)), role + ' 降級後選單消失，退到他能進的頁');
+    ok(!x.errors.length, role + ' 頁面錯誤 ' + x.errors.slice(0, 2)); await x.ctx.close();
+  }));
+}
+
+// 登入時問資料庫一次，結果記在這次登入裡
+async function login(browser) {
+  for (const [name, reply, profile, want] of [['名單上', [200, 'true'], {}, true], ['名單上、角色只有查詢', [200, 'true'], { qms_role: 'query' }, true], ['不在名單上的「全部」', [200, 'false'], {}, false], ['問不到', [500, '{}'], {}, false], ['還沒跑 SQL', [404, '{}'], {}, false], ['虛擬管理員帳號不在名單上', [200, 'false'], { account_type: 'admin' }, false]]) {
+    const x = await open(browser, who('query')), p = x.page;
+    await p.route('**/rest/v1/rpc/qms_sf_is_sysadmin', (r) => r.fulfill({ status: reply[0], contentType: 'application/json', body: reply[1] }));
+    await p.route('**/rest/v1/qms_profiles?id=*', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([Object.assign({ id: 'u', email: 'n@t', name: '新登入', site_code: 'SH', account_type: 'site', qms_role: 'admin', active: true, can_access_qms: true }, profile)]) }));
+    await p.evaluate(async () => { const r = await sbAuthAfterToken('t', 'r', 'u', false, true); if (r.profile.account_type === 'admin') enterAdminSession(r, 'n@t'); else qmsEnterInternal(r, 'n@t', true); });
+    await p.waitForTimeout(400); ok(/sys/.test(await x.menu()) === want && (await p.evaluate(() => qmsIsSysAdmin())) === want, name + '：設定' + (want ? '看得到' : '看不到') + ' ' + await x.menu());
+    if (want) { await p.click('#qs-nav-sys'); await p.waitForTimeout(200); ok(await p.isVisible('#sys-admin-content'), name + '：設定內容打得開'); }
+    ok(!x.errors.length, name + ' 頁面錯誤 ' + x.errors.slice(0, 2)); await x.ctx.close();
+  }
+}
+
+async function admin(browser) {
+  const x = await open(browser, BOSS), p = x.page;
+  ok((await x.menu()) === 'std,sys,sec-admin', '管理員兩頁都有：' + await x.menu());
+  const f = await x.std(); ok(await f.isVisible('#btnStd'), '管理員可以匯入');
+  await p.click('#qs-nav-sys'); await p.waitForTimeout(400); ok(await p.isVisible('#tab-sys') && !/匯入名單/.test(await p.innerText('#tab-sys')), '設定頁沒有匯入名單'); await x.shot('admin_settings');
+  await poke(x); ok(x.writes.includes('POST qms_supplier_list') && x.writes.includes('POST qms_site_config'), '管理員照常能存設定 ' + x.writes);
+  ok(!x.errors.length, '頁面錯誤 ' + x.errors.slice(0, 2)); await x.ctx.close();
+}
+
+// 標準依廠區分開：假資料庫，三個廠同一個料號各有一份
+const SITES = ['SF', 'GT', 'SH'];
+function fakeStds(sees) {
+  const row = (id, site_code, part_name, source_type) => ({ id, site_code, partno: 'P-1', process: 'IQC', ver: 1, source_type, source_file: site_code + '.pdf', doc_no: '', doc_rev: 'A', model: '', part_kind: 'FG', part_name, sampling: null, created_by: 'x', created_at: '2026-12-22T00:00:00Z', items: [{ seq: 1, group: '外觀', name: site_code + ' 的項目', kind: 'qual', cls: 'MI', method: '', unit: '', flags: [] }] });
+  const db = [row(1, 'SF', '蘇州標準', 'XLSX'), row(2, 'GT', '觀音標準', 'SIP'), row(3, 'SH', '上海標準', 'SIP')], asked = [], posted = [];
+  const f = (q, body) => {
+    if (body) { const add = body.map((r, i) => Object.assign({}, r, { id: 100 + db.length + i, ver: 1 + db.filter((x) => x.site_code === r.site_code && x.partno === r.partno && x.process === r.process).length, created_at: '2026-12-22T01:00:00Z' })); posted.push(...add); db.push(...add); return add; }
+    asked.push(String(q)); const eq = (k) => (q.get(k) || '').replace(/^eq\./, ''), ids = (q.get('id') || '').replace(/^in\.\(|\)$/g, '').split(',').filter(Boolean).map(Number), nos = /^in\./.test(q.get('partno') || '') ? q.get('partno') : '';
+    return +q.get('offset') ? [] : db.filter((x) => sees.includes(x.site_code) && (!eq('site_code') || x.site_code === eq('site_code')) && (nos ? nos.includes('"' + x.partno + '"') : !eq('partno') || x.partno === eq('partno')) && (!eq('process') || x.process === eq('process')) && (!ids.length || ids.includes(x.id)));
+  };
+  return Object.assign(f, { asked, posted });
+}
+// 匯入畫面放一份讀好的檔案
+const putDoc = (f, file, no) => f.evaluate(([file, no]) => { QcStdImport.state().docs.push({ file, type: 'SIP', state: 'ok', noted: true, procs: ['IQC'], groups: [{ name: 'g', on: true, nos: no, all: [], kind: 'FG' }], doc: { file, docNo: 'D', rev: 'B', model: '', name: 'n', sampling: null, warnings: [], notes: [], items: [{ on: true, no: '', page: '1', fig: null, group: '外觀', name: '新項目', spec: '', unit: '', cls: 'MI', method: 'x', kind: 'qual', samp: '', flags: [], applies: ['g'] }] } }); }, [file, no || 'P-1']);
+const keys = (f) => f.evaluate(() => [...document.querySelectorAll('#stds tr[data-key]')].map((x) => x.dataset.site).join());
+async function bySite(browser) {
+  await Promise.all([plantUser, sysAdmin, noPlant].map((f) => f(browser)));
+}
+async function plantUser(browser) {
+  const db = fakeStds(['SH', 'GT']), x = await open(browser, who('editor', { viewSites: ['GT'] }), db), p = x.page, f = await x.std();   // 上海的人，可以看觀音
+  ok((await keys(f)) === 'GT,SH' && /SH 上海/.test(await f.locator('tr[data-site="SH"] td').first().getAttribute('title')), '清單有廠區，別廠的分開列 ' + await keys(f));
+  await f.selectOption('#site', 'SH'); ok((await keys(f)) === 'SH', '可以只看一個廠區'); await f.click('tr[data-site="SH"]'); ok(/SH 上海/.test(await f.innerText('#dTitle')) && (await f.locator('#vers .badge').count()) === 1, '版本只列本廠的'); await f.click('#btnBack');
+  await f.click('#btnStd'); ok((await f.locator('select#impSite').count()) === 0 && /SH 上海/.test(await f.innerText('#impSite')), '一般人只能匯入到本廠，沒有選單'); await x.shot('site_plant');
+  await putDoc(f, 'mine.pdf'); await f.evaluate(() => document.getElementById('impSave').disabled = false); await f.evaluate(() => document.getElementById('impSave').click()); await p.waitForTimeout(300);
+  ok(db.posted.length === 5 && db.posted.every((r) => r.site_code === 'SH' && r.ver === (r.process === 'IQC' ? 2 : 1)), '存到本廠，接本廠版次 ' + JSON.stringify(db.posted.map((r) => [r.site_code, r.ver])));
+  // 填表：只問本廠的，同料號別廠有也不帶
+  db.asked.length = 0; const std = await p.evaluate(() => QSF_HOST.stdList('P-1', 'IQC')); ok(std.length === 2 && std.every((r) => r.site_code === 'SH'), '填表只用本廠標準');
+  await p.evaluate(() => localStorage.setItem('fai_record_gt', JSON.stringify({ isRecord: true, site: 'GT' }))); ok((await p.evaluate(() => QSF_HOST.stdList('P-1', 'IQC', 'fai_record_gt'))).every((r) => r.site_code === 'GT'), '打開已存的單，用那張單的廠區');
+  await p.click('#qs-nav-fai'); const fr = () => p.frames().find((g) => /qc-report\/entry/.test(g.url())); await p.waitForFunction(() => { const e = [...document.querySelectorAll('iframe')].find((i) => /entry\.html/.test(i.src)); return e && e.contentWindow.QcApp && e.contentWindow.QcApp.state.r; });
+  db.asked.length = 0; await fr().fill('[data-path="header.partNo"]', 'P-1'); await fr().dispatchEvent('[data-path="header.partNo"]', 'change'); await p.waitForTimeout(500);
+  ok((await fr().evaluate(() => QcApp.state.r.items.map((i) => i.name).join())) === '新項目' && db.asked.some((q) => /site_code=eq\.SH/.test(decodeURIComponent(q))), '填表頁帶入本廠剛匯入的那一版 ' + db.asked);
+  ok(!x.errors.length, '頁面錯誤 ' + x.errors.slice(0, 2)); await x.ctx.close();
+}
+async function sysAdmin(browser) {
+  const db = fakeStds(SITES), x = await open(browser, BOSS, db), p = x.page, f = await x.std(); ok((await keys(f)) === 'GT,SF,SH', '系統管理員看得到全部廠區 ' + await keys(f));
+  await f.click('#btnStd'); ok((await f.inputValue('#impSite')) === 'SH' && (await f.locator('#impSite option').count()) === 3, '可以選廠區，預設本廠 ' + await f.locator('#impSite option').allInnerTexts());
+  await putDoc(f, 'for-sf.pdf'); await f.selectOption('#impSite', 'SF'); await f.waitForFunction(() => !QcStdImport.state().busy && !document.getElementById('impSite').disabled);
+  ok(await f.evaluate(() => QcStdImport.state().docs[0].doc.warnings.map((w) => w.k + w.page).join()) === 'hasSystemSF.pdf', '換成蘇州，提示蘇州已有工智聯標準'); await x.shot('site_admin');
+  await f.selectOption('#impSite', 'GT'); await f.waitForFunction(() => !QcStdImport.state().busy); ok(await f.evaluate(() => QcStdImport.state().docs[0].doc.warnings.length) === 0, '換成觀音，那個提示就沒了');
+  for (const l of ['zh-CN', 'vi', 'th', 'zh-TW']) { await p.evaluate((l) => setLang(l), l); await p.waitForTimeout(80); ok((await f.inputValue('#impSite')) === 'GT' && !/(imp|std)[A-Z]\w+/.test(await f.innerText('#imp .imphead')), l + ' 換語言，選的廠區還在'); }
+  await f.evaluate(() => document.getElementById('impSave').click()); await p.waitForTimeout(300); ok(db.posted.length === 5 && db.posted.every((r) => r.site_code === 'GT') && /GT P-1 IQC #2/.test(await f.innerText('#impFiles')), '存到選的廠區 ' + JSON.stringify(db.posted.map((r) => r.site_code)));
+  // 同一批：SIP 存到觀音後，同料號的圖紙在觀音略過；換成蘇州，蘇州沒有這個料號的標準，圖紙要讀
+  await putDoc(f, 'nine.pdf', 'P-9'); await f.evaluate(() => { const b = document.getElementById('impSave'); b.disabled = false; b.click(); }); await p.waitForTimeout(300);
+  await f.evaluate(() => { QcStdImport.state().docs.push({ file: 'nine-dwg.pdf', type: 'DWG', state: 'drawing', nos: ['P-9'], hasText: true, texts: [], pages: 1 }); });
+  const dwg = async (s) => { await f.evaluate((s) => { const e = document.getElementById('impSite'); e.disabled = false; e.value = s; e.dispatchEvent(new Event('change')); }, s); await f.waitForFunction(() => !QcStdImport.state().busy); return f.evaluate(() => { const d = QcStdImport.state().docs.find((x) => x.file === 'nine-dwg.pdf'); return d.state + ' ' + (d.by || ''); }); };
+  let g = await dwg('GT'); ok(g === 'skip nine.pdf', '存到觀音的 SIP 讓觀音的圖紙略過 ' + g); g = await dwg('SF'); ok(g === 'ok ', '存到觀音的 SIP 不會讓蘇州的圖紙略過 ' + g);
+  await f.evaluate(() => { const D = QcStdImport.state().docs; D.splice(D.findIndex((x) => x.file === 'nine-dwg.pdf'), 1); });
+  await f.evaluate(() => document.getElementById('impClose').click()); await f.evaluate(() => document.getElementById('btnStd').click()); await f.waitForFunction(() => document.body.classList.contains('importing')); ok((await f.inputValue('#impSite')) === 'SH', '下一次匯入回到本廠'); ok(!x.errors.length, '頁面錯誤 ' + x.errors.slice(0, 2)); await x.ctx.close();
+}
+async function noPlant(browser) {
+  const db = fakeStds(SITES), x = await open(browser, who('admin', { isAdmin: true, site: '__admin__' }), db), p = x.page, f = await x.std();
+  await f.click('#btnStd'); await putDoc(f, 'a.pdf'); await f.evaluate(() => { const b = document.getElementById('impSave'); b.disabled = false; b.click(); }); await p.waitForTimeout(200);
+  ok(!db.posted.length && (await f.inputValue('#impSite')) === '' && /請先選擇要匯入到哪個廠區/.test(await f.innerText('#toast')), '虛擬管理員沒有廠區，要先選才能存');
+  ok((await p.evaluate(() => QSF_HOST.stdList('P-1', 'IQC'))).length === 0, '沒有廠區的人填表不會帶到任一廠的標準'); ok(!x.errors.length, '頁面錯誤 ' + x.errors.slice(0, 2)); await x.ctx.close();
+}
+
+(async () => {
+  const browser = await chromium.launch(process.env.BROWSER ? { channel: process.env.BROWSER } : {});
+  await Promise.all([ordinary, importer, login, admin, bySite].map((f) => f(browser).catch((e) => { fails++; console.log('  CRASH ' + f.name, e.stack); })));
+  await browser.close();
+  console.log((fails ? 'FAILED ' : 'PASSED ') + (checks - fails) + '/' + checks); process.exit(fails ? 1 : 0);
+})();

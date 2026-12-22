@@ -1,0 +1,53 @@
+# 蘇州用的測試站（GitHub Pages）＝ main。workflow `test` 在 main 上通過後才發布；沒過就停在上一版。
+# 退版：手動執行，填要回去的 tag 或 commit（要已經在 main 裡，而且是這支流程上線之後的版本）。
+# 連的是測試資料庫，和 Vercel 上的開發站（develop）同一個。
+# job 不可以叫 pages：那是 main 的必過檢查的名字（在 test.yml）。
+name: publish
+on:
+  workflow_run:
+    workflows: [test]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 要發布的 tag 或 commit（空白＝最新的 main）
+        default: ''
+permissions:
+  contents: read
+concurrency:
+  group: publish
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || inputs.ref || 'main' }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Only what is already in main
+        run: git merge-base --is-ancestor HEAD origin/main
+      - name: Build the test site
+        run: bash test/build-site.sh
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist-test
+      - id: deploy
+        uses: actions/deploy-pages@v5
+      - name: GET the published site
+        env:
+          CHECK_ATTEMPTS: 8
+          CHECK_PAUSE: 15
+          SITE: ${{ steps.deploy.outputs.page_url }}
+        run: bash test/check-live-test-site.sh "$SITE"
