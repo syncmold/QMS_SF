@@ -7,15 +7,14 @@
 \if :{?test_pwd}
 \else
 \echo '缺少 test_pwd。請用：psql -v test_pwd="$QMS_TEST_PW" -f test/TEST_02_seed.sql'
-\quit 1
+do $$ begin raise exception 'test_pwd is missing'; end $$;
 \endif
-do $body$
-begin
-  if length(:'test_pwd') < 8 then
-    raise exception 'test_pwd is missing or shorter than 8 characters';
-  end if;
-end
-$body$;
+-- psql 不會把變數代進 $$ 裡面，所以先在外面算好長度
+select length(:'test_pwd') >= 8 as pwd_ok \gset
+\if :pwd_ok
+\else
+do $$ begin raise exception 'test_pwd is shorter than 8 characters'; end $$;
+\endif
 
 -- ── 測試帳號（Supabase Auth＋qms_profiles）──
 create or replace function pg_temp.mk_user(p_email text, p_pwd text) returns uuid language plpgsql as $$

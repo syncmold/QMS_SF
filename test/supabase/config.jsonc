@@ -1,0 +1,16 @@
+{
+  // 開發用的本機資料庫。只在這台電腦跑，和蘇州用的雲端庫完全分開。啟動方式見 test/README.md。
+  "$schema": "https://supabase.com/schemas/config/v1.json",
+  "project_id": "qms-sf-local",
+  "api": { "enabled": true, "port": 54321, "schemas": ["public"], "extra_search_path": ["public", "extensions"], "max_rows": 1000 },
+  "db": {
+    "port": 54322,
+    "shadow_port": 54320,
+    "major_version": 17,
+    // 建表和假資料由 test/local-db.sh 用 psql 載入（種子檔要帶密碼變數）
+    "migrations": { "enabled": false },
+    "seed": { "enabled": false }
+  },
+  "studio": { "enabled": true, "port": 54323, "api_url": "http://127.0.0.1" },
+  "auth": { "enabled": true, "site_url": "http://localhost:8790", "enable_signup": false }
+}
