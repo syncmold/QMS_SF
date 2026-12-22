@@ -51,5 +51,5 @@ psql "$TEST_DB_URL" -v test_pwd="$QMS_TEST_PW" -f test/TEST_02_seed.sql
 
 - MHR 表只建了串接用到的欄位；廠區對照在 `mhr_vendors`：SF＝「富鴻齊(蘇州)」、GT＝「敬得(觀音)」（kind='in'），另有一家委外廠 OUT1（kind='out'，不對應任何 QMS 廠區）。
 - 管理員：`account_type = 'admin'`，或個人帳號 `qms_role = 'admin'`（「⚫ 全部」）。
-- 檢驗紀錄的權限是「登入就能讀寫」，比正式環境寬鬆；設定頁管的廠區、供應商、人員名單和帳號資料 `qms_profiles` 只有系統管理員名單 `qms_sf_sysadmins` 上的人能改（2026-12-21 起，名單只能用 SQL 改；`admin@id` 測試帳號不在上面，要用它測設定頁得先加進去）。改權限要跑 `test/permission-db-test.js`；MHR 表跟正式一樣只能經 `qms_v_mhr_*` 檢視表讀。
+- 檢驗紀錄的權限是「登入就能讀寫」，比正式環境寬鬆；設定頁管的廠區、供應商、人員名單和帳號資料 `qms_profiles` 只有系統管理員名單 `qms_sf_sysadmins` 上的人能改（2026-12-21 起，名單只能用 SQL 改；`admin@id` 測試帳號不在上面，要用它測設定頁得先加進去）。報告的簽核只能用 `qms_sf_sign()`（`sql/QMS_SF_06_signoff.sql`），規則測在 `test/permission-db-test.js` 的「簽核」、畫面在 `test/signoff-ui-test.js`。改權限要跑 `test/permission-db-test.js`；MHR 表跟正式一樣只能經 `qms_v_mhr_*` 檢視表讀。
 - 人員管理（admin-users 後端）在測試環境不能用。

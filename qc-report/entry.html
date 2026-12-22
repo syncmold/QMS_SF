@@ -38,7 +38,11 @@
   .fld input.done, .fld select.done, .fld textarea.done, td input.done { color: var(--done); font-weight: 700; }
   .fld input[readonly] { background: #fff; border-color: var(--line); }
   .withbtn { display: flex; gap: 4px; } .withbtn input { flex: 1; min-width: 0; }
-  .withbtn button { border: 1px solid var(--input-b); background: #fff; border-radius: 5px; font-size: 12px; padding: 0 8px; cursor: pointer; white-space: nowrap; }
+  .withbtn button, .withbtn .signbtn { border: 1px solid var(--input-b); background: #fff; border-radius: 5px; font-size: 12px; padding: 0 8px; cursor: pointer; white-space: nowrap; }
+  /* 簽核: the place of the button is kept in every state (rule 0), it is only hidden where nobody here may sign */
+  .withbtn .signbtn { display: inline-flex; align-items: center; color: #1a4f8a; border-color: currentColor; font-weight: 600; }
+  .withbtn .signbtn.off { visibility: hidden; }
+  .withbtn .signbtn:focus-visible { outline: 2px solid #1a4f8a; outline-offset: 1px; }
   .notice { background: #fff7e0; border: 1px solid #e6c860; border-radius: 6px; padding: 8px 12px; margin: 10px 0 0; }
   /* Embedded: as tall as its content, the QMS page is the only thing that scrolls; that page also draws the progress and buttons, above the report. */
   body.embed { padding-bottom: 0; overflow: hidden; } body.embed header.top { position: static; } body.embed footer.bar { display: none; } body.embed main { padding-bottom: 4px; }
@@ -99,7 +103,7 @@
   @container (max-width: 186px) { #sheet .seg.na button[aria-pressed="true"], #sheet .seg.na button::after { font-size: 16px; } }
   @container (max-width: 170px) { #sheet .seg.na button, #sheet .seg.na button[aria-pressed="true"], #sheet .seg.na button::after { font-size: 13px; } }
   #sheet .seg.tall { grid-template-columns: minmax(0, 1fr); } #sheet .seg.tall button + button { border-left: 0; border-top: 1px solid var(--input-b); }
-  #sheet .withbtn button { padding: 0 5px; }
+  #sheet .withbtn button, #sheet .withbtn .signbtn { padding: 0 5px; }
   .mix { display: flex; gap: 6px; align-items: center; } .mix > * { flex: 1 1 0; min-width: 0; } .mix > .seg { flex: 4 1 0; }
   .more.fig { font-size: 12px; filter: grayscale(1); } .more.fig:hover { filter: none; }
   .more { border: 0; background: none; color: var(--mute); cursor: pointer; padding: 0 3px; font-size: 13px; float: right; } .more.has { color: var(--pri); font-weight: 700; } .more.bad { color: var(--bad-t); font-weight: 700; }
@@ -223,7 +227,7 @@
   var HOST = null;
   try { if (/[?&]embed=1/.test(location.search) && window.parent !== window) HOST = window.parent.QSF_HOST || null; } catch (e) {}
   var STORE = HOST || SS.local();   // saved standards
-  var state = { choices: [], recordKey: null, saving: false, lang: localStorage.getItem('qc.lang') || 'tw', process: 'IQC', lookups: {}, r: null, reason: '', user: localStorage.getItem('qc.user') || '' };
+  var state = { choices: [], recordKey: null, saving: false, lang: localStorage.getItem('qc.lang') || 'tw', process: 'IQC', lookups: {}, r: null, reason: '', signs: {}, user: localStorage.getItem('qc.user') || '' };
   function t(k) { return I.t(k, state.lang); }
   function L(o) { return I.pick(o, state.lang); }
   /* Does the item stand in the form itself? */
@@ -247,6 +251,8 @@
     if (!HOST) return;
     if (state.r) {
       var kv = [[t('status'), $('#status').textContent], [t('revision'), $('#rev').textContent]];
+    var sl = state.r && state.recordKey && state.r.status === 'submitted' ? signSlots(state.r) : [];
+    if (sl.length) kv.push([t('signOffs'), sl.filter(function (f) { return state.signs[f.k]; }).length + ' / ' + sl.length]);
       if (!$('#stdLine').hidden && !$('#stdInfo').hidden) kv.push([t('standard'), $('#stdInfo').textContent]);
       HOST.head({ title: $('#repTitle').textContent, kv: kv, btn: { text: t('newReport'), click: function () { $('#btnNew').click(); } } });
     }
@@ -312,7 +318,7 @@
     if (saved) { RPT.upgradeDraft(state.r); linkChanged(); render(); recheckStandard(); } else newReport();
   }
   function newReport() {
-    state.recordKey = null; state.fromHistory = false; state.log = []; state.reason = ''; state.choices = [];
+    state.recordKey = null; state.fromHistory = false; state.log = []; state.reason = ''; state.choices = []; state.signs = {};
     localStorage.removeItem(draftKey());
     state.r = blankReport(); linkChanged(); render();   // the part number decides the standard
   }
@@ -396,6 +402,52 @@
     RPT.compute(r, state.lookups);
     renderForm(tpl); renderExtra(tpl); renderQual(); renderNotes();
     refresh();
+  }
+  /* ---------- 簽核 (2026-12-22): 審核、核准、班長、生產確認 are signed by that person, logged in, on the submitted report.
+     Nobody types a name here. Who may sign is decided by the database (sql/QMS_SF_06_signoff.sql); HOST.canSign only says it early.
+     state.signs = { slot: { name, at } } of the report opened from the history. The names go into the header in memory only,
+     so the form, the Excel file and the PDF show them. A change to the report voids them (database trigger).
+     The button is a span: on a submitted report the form's fieldset is disabled, and that would disable a real button. */
+  function signSlots(r) { return TPL.T[r.process].sign.filter(function (f) { return f.sign; }); }
+  function signState(k) {
+    if (!state.recordKey || !state.r || state.r.status !== 'submitted') return 'draft';
+    if (state.signs[k]) return 'signed';
+    return HOST && HOST.canSign && HOST.canSign(state.recordKey, k) ? 'can' : 'wait';
+  }
+  function localDay(at) { var d = new Date(at); return isNaN(d) ? '' : d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+  function applySigns(r, signs) {
+    signs = signs || {};
+    signSlots(r).forEach(function (f) { r.header[f.k] = signs[f.k] ? signs[f.k].name : ''; });
+    if (TPL.T[r.process].sign.some(function (x) { return x.k === 'reviewerDate'; })) r.header.reviewerDate = signs.reviewer ? localDay(signs.reviewer.at) : '';
+    return r;
+  }
+  function signCell(f, path) {
+    var st = signState(f.k), sg = state.signs[f.k];
+    var inp = el('input', { readonly: true, tabindex: -1, class: 'txt', value: st === 'signed' ? sg.name : '', 'data-path': path,
+      placeholder: st === 'draft' ? t('signAfter') : st === 'wait' ? t('awaitSign') : null, title: st === 'signed' ? sg.name + ' ' + localDay(sg.at) : null });
+    var b = el('span', { role: 'button', class: 'signbtn' + (st === 'can' ? '' : ' off'), tabindex: st === 'can' ? 0 : -1, 'aria-hidden': st === 'can' ? null : 'true', 'data-sign': f.k, text: t('signOff') });
+    function go(e) { e.preventDefault(); if (st === 'can') doSign(f); }
+    b.addEventListener('click', go);
+    b.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') go(e); });
+    return el('span', { class: 'withbtn' }, [inp, b]);
+  }
+  var SIGN_ERR = { role: 'signRole', 'own-report': 'signOwn', taken: 'signTaken', 'one-slot': 'signOne' };
+  function doSign(f) {
+    if (state.signing || !HOST) return;
+    var key = state.recordKey;
+    if (!window.confirm(t('signAsk').replace('{name}', HOST.user()).replace('{slot}', L(f.l)))) return;
+    state.signing = true;
+    Promise.resolve(HOST.sign(key, f.k)).then(function (sg) {
+      state.signing = false;
+      if (state.recordKey !== key) return;
+      state.signs[f.k] = sg; applySigns(state.r, state.signs); render(); toast(t('signedOk'));
+    }, function (e) {
+      state.signing = false; console.error(e);
+      var code = (/sf-sign:([\w-]+)/.exec((e && e.message) || '') || [])[1];
+      toast(t(SIGN_ERR[code] || 'signFail'));
+      // someone else was quicker: show who
+      if (code === 'taken' && HOST.signs) Promise.resolve(HOST.signs(key, true)).then(function (s) { if (state.recordKey === key) { state.signs = s || {}; applySigns(state.r, state.signs); render(); } });
+    });
   }
   function fieldInput(f, path, value, onset) {
     var v = value == null ? '' : value, inp;
@@ -535,10 +587,7 @@
       if (boxes && f.t === 'enum') { var sg = seg(path, null, choices(f.opts, cur), function (nv) { onHeader(f, path, nv); }); if (tall) sg.classList.add('tall'); return sg; }
       var inp = fieldInput(f, path, RPT.shown(r, f.k), function (nv) { onHeader(f, path, nv); });
       if (!f.sign) return inp;
-      return el('span', { class: 'withbtn' }, [inp, el('button', { type: 'button', text: t('signMe'), onclick: function (e) {
-        e.preventDefault(); setVal(path, state.user);
-        if (f.k === 'reviewer' && tpl.sign.some(function (x) { return x.k === 'reviewerDate'; })) setVal('header.reviewerDate', RPT.today());
-      } })]);
+      return signCell(f, path);
     }
     if (c.kind === 'samp') {
       var cls = c.key.slice(-2);
@@ -897,6 +946,7 @@
         if (r.process === 'IQC') r.header.lotNo = RPT.today().replace(/-/g, '') + (run.length < 3 ? ('00' + run).slice(-3) : run);
       }
       if (r.status === 'amending') r.revision += 1;
+      state.signs = {}; applySigns(r, {});   // signed afterwards by each person; names typed in an old draft do not count
       r.status = 'submitted'; r.submittedAt = new Date().toISOString(); r.submittedBy = state.user;
       r.audit.push({ at: r.submittedAt, user: state.user, path: 'status', old: 'draft', val: 'submitted', rev: r.revision, reason: reason || '' });
       return sha256(RPT.canonical(r));
@@ -926,7 +976,9 @@
       if (dlg.returnValue !== 'ok' || !reason) return;
       var r = state.r;
       r.audit.push({ at: new Date().toISOString(), user: state.user, path: 'status', old: 'submitted', val: 'amending', rev: r.revision, reason: reason });
-      r.status = 'amending'; RPT.splitPatrol(r); state.reason = reason; delete r.hash; save(); render();
+      r.status = 'amending'; RPT.splitPatrol(r); state.reason = reason; delete r.hash;
+      state.signs = {}; applySigns(r, {});   // a changed report is signed again
+      save(); render();
     };
     showDialog(dlg);
   }
@@ -935,8 +987,9 @@
   function exportXlsx() { writeXlsx(state.r, null); }
   /* From the history page: the report being filled in stays as it is. */
   /* kind: 'pdf' or Excel (default). */
-  function exportRecord(key, packed, kind) {
+  function exportRecord(key, packed, kind, signs) {
     var r = RPT.unpack(packed); if (r.status === 'amending') r.status = 'submitted';
+    applySigns(r, signs);
     if (kind === 'pdf') return writePdf(r);
     return Promise.resolve(canAudit() ? HOST.audit(key).catch(function (e) { console.error(e); alert(t('auditFailed')); return []; }).then(function (log) { return fullLog(log, r); }) : null)
       .then(function (log) { return writeXlsx(r, log); });
@@ -1061,9 +1114,10 @@
     return true;
   }
   function unlink() { if (state.r && !locked()) { state.r.mhr = null; state.r.mhrLink = null; save(); render(); if (state.r.stdLeft) followPart(true); } }
-  function openRecord(key, packed) {
+  function openRecord(key, packed, signs) {
     state.process = packed.process; state.recordKey = key; state.fromHistory = true; state.log = []; state.reason = ''; state.choices = [];
     state.r = RPT.unpack(packed); if (state.r.status === 'amending') state.r.status = 'submitted';
+    state.signs = signs || {}; applySigns(state.r, state.signs);
     render(); loadLog().catch(logFailed); if (HOST) HOST.toTop(); else window.scrollTo(0, 0);
   }
 

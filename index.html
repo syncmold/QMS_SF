@@ -397,6 +397,9 @@ input.spec-inp[type=number] { -moz-appearance:textfield; appearance:textfield; }
 .rec-act-btn{height:24px;padding:0 8px;font-size:11px;border-radius:3px;cursor:pointer;border:1px solid;font-family:Arial,sans-serif;margin-right:4px}
 .rec-load{border-color:#1a4f8a;color:#1a4f8a;background:#fff}
 .rec-del{border-color:#c0392b;color:#c0392b;background:#fff}
+.rec-sign{border-color:#1a4f8a;color:#fff;background:#1a4f8a;font-weight:700}
+.sf-signst{font-size:10px;font-weight:700;white-space:nowrap;margin-top:2px;font-variant-numeric:tabular-nums}
+.sf-signst.wait{color:#BA7517}.sf-signst.done{color:#0f6e56}
 .rec-act-btn:hover{opacity:0.75}
 .rec-exp::after{content:' ▾'}
 #sf-export-menu{position:absolute;z-index:1000;display:flex;flex-direction:column;background:#fff;border:1px solid #0f6e56;border-radius:4px;box-shadow:0 4px 12px rgba(0,0,0,.15);padding:2px}
@@ -1137,7 +1140,7 @@ async function sbPullAllRecords() {
       const rec = {
         header: row.header, rows: row.rows, photos: row.photos || [],
         overall: row.overall, formNo: row.form_no, site: row.site_code || '',
-        isRecord: true, savedAt: row.saved_at,
+        isRecord: true, savedAt: row.saved_at, dbId: row.id,   // 簽核用（qms_sf_signoffs.record_id）
       };
       // ── Key 還原策略（修正 v81）──
       // 優先 local_key（原始 key）> form_no（穩定唯一）> process+partno fallback（舊資料相容）
@@ -1157,6 +1160,7 @@ async function sbPullAllRecords() {
       _seen.add(localKey);
       try { localStorage.setItem(localKey, JSON.stringify(rec)); count++; } catch(e) {}
     });
+    if (typeof sfPullSigns === 'function') await sfPullSigns().catch(e => console.warn('sfPullSigns', e));   // 簽核狀態；讀不到只是不顯示
     return count;
   } catch(e) {
     // ══ V167-2：錯誤要往外丟，不可吞掉 ══
@@ -2443,6 +2447,15 @@ html:has(#main-page.qs-tab-fai #tab-fai.sf-on) { scroll-padding-top: calc(var(--
           <option value="PASS">✅ Pass</option>
           <option value="ALERT">⚠ Alert</option>
           <option value="REJECT">❌ Reject</option>
+        </select>
+      </div>
+      <div class="ef" style="flex:1;min-width:170px;display:flex;flex-direction:row;align-items:center;gap:6px">
+        <label style="margin-bottom:0;white-space:nowrap">簽核 Sign-off</label>
+        <select id="f-sign" style="flex:1;width:auto">
+          <option value="">全部</option>
+          <option value="mine">✍ 待我簽核</option>
+          <option value="wait">待簽核</option>
+          <option value="done">已簽核</option>
         </select>
       </div>
       <div class="ef" style="flex:0;min-width:140px;display:flex;flex-direction:row;align-items:center"><!-- V161：拆掉透明假label，列高跟著同列篩選降下來 -->
@@ -5936,6 +5949,7 @@ function runHistQuery() {
   const fDateFrom= document.getElementById('f-date-from')?.value || '';
   const fDateTo  = document.getElementById('f-date-to')?.value   || '';
   const fResult  = document.getElementById('f-result')?.value   || '';
+  const fSign    = document.getElementById('f-sign')?.value     || '';
   let all = getAllRecords();
   if (fKeyword)  all = all.filter(r => {
     const hay = [r.formNo, r.partno, r.partname, r.inspector, r.supplier, r.procName]
@@ -5950,12 +5964,13 @@ function runHistQuery() {
   if (fDateFrom) all = all.filter(r => r.date >= fDateFrom);
   if (fDateTo)   all = all.filter(r => r.date <= fDateTo);
   if (fResult)   all = all.filter(r => r.overall === fResult);
+  if (fSign)     all = all.filter(r => { const st = sfSignState(r.data); return st && (fSign === 'mine' ? st.mine.length > 0 : fSign === 'wait' ? st.left.length > 0 : !st.left.length); });
   histData = all;
   sortAndRenderHist();
 }
 
 function clearHistFilter() {
-  ['f-keyword','f-site','f-formno','f-proc','f-procname','f-pn','f-date-from','f-date-to','f-result'].forEach(id => {
+  ['f-keyword','f-site','f-formno','f-proc','f-procname','f-pn','f-date-from','f-date-to','f-result','f-sign'].forEach(id => {
     const el = document.getElementById(id);
     if (!el) return;
     el.value = '';
@@ -6056,7 +6071,7 @@ function sortAndRenderHist() {
       <td style="font-weight:700;color:#1a4f8a;white-space:nowrap">${qmsEsc(rec.partno||'—')}</td>
       <td style="font-size:11px">${qmsEsc(rec.partname||'—')}</td>
       <td>${qmsEsc(rec.inspector||'—')}</td>
-      <td><span class="hist-result-badge ${resultCls}">${qmsEsc(rec.overall||'—')}</span>${rec.unmeasured ? `<div style="font-size:10px;color:#BA7517;font-weight:700;white-space:nowrap;margin-top:2px" title="有項目沒有輸入數值；判定僅依已量測的項目計算">⚠ ${rec.unmeasured}/${rec.rowsTotal}<br>未測</div>` : ''}</td>
+      <td><span class="hist-result-badge ${resultCls}">${qmsEsc(rec.overall||'—')}</span>${sfSignBadge(rec.data)}${rec.unmeasured ? `<div style="font-size:10px;color:#BA7517;font-weight:700;white-space:nowrap;margin-top:2px" title="有項目沒有輸入數值；判定僅依已量測的項目計算">⚠ ${rec.unmeasured}/${rec.rowsTotal}<br>未測</div>` : ''}</td>
       <td style="text-align:center">${cpkStr}${(rec.process === 'CPK' && rec.sampleN > 0 && rec.sampleN < 32)
         ? `<div style="font-size:10px;color:#BA7517;font-weight:700;white-space:nowrap;margin-top:2px" title="這筆只量了 ${rec.sampleN} 筆樣本，未達製程能力分析建議的 32 筆；Cpk 僅供參考，不宜當製程能力報告">⚠ n=${rec.sampleN}</div>`
         : ''}</td>
@@ -6073,6 +6088,7 @@ function sortAndRenderHist() {
           ? (sfSession() ? `<button class="rec-act-btn rec-exp" aria-haspopup="menu" onclick="sfExportMenu(this, ${qmsJsArg(rec.key)})" style="border-color:#0f6e56;color:#0f6e56;margin:0">📊 匯出</button>` : '')
           : `<button class="rec-act-btn" onclick="printRecord(${qmsJsArg(rec.key)})"
           style="border-color:#555;color:#555;margin:0">🖨 列印</button>`}
+        ${(sfSignState(rec.data) || { mine: [] }).mine.length ? `<button class="rec-act-btn rec-sign" onclick="sfSignOpen(${qmsJsArg(rec.key)})" style="margin:0">✍ ${qmsEsc(sfT('signBtn'))}</button>` : ''}
         <button class="rec-act-btn rec-load" onclick="editRecord(${qmsJsArg(rec.key)})" style="margin:0;${(()=>{const c=ROLE_CAPS[getCurrentUserRole()]||{};return (c.edit||c.submit)&&canTouchSite(rec.site)?'':'display:none'})()}">✏ 編輯</button>
         <button class="rec-act-btn rec-del"  onclick="deleteRecord(${qmsJsArg(rec.key)})" style="margin:0;${(()=>{const c=ROLE_CAPS[getCurrentUserRole()]||{};return c.del&&canTouchSite(rec.site)?'':'display:none'})()}">✕ 刪除</button>
         </div>
@@ -8154,6 +8170,11 @@ function applyI18n() {
   if (fResultSel) {
     const opts = ['hist-result-all','hist-result-pass','hist-result-alert','hist-result-reject'];
     Array.from(fResultSel.options).forEach((o,i) => { if (opts[i]) o.textContent = t(opts[i]); });
+  }
+  const fSignSel = document.getElementById('f-sign');   // 簽核狀態（文字在 SF_TXT）
+  if (fSignSel && typeof sfT === 'function') {
+    fSignSel.closest('.ef').querySelector('label').textContent = sfT('signFilter');
+    ['hist-result-all', 'signMine', 'awaitSign', 'signedAll'].forEach((k, i) => { fSignSel.options[i].textContent = i ? (i === 1 ? '✍ ' : '') + sfT(k) : t(k); });
   }
   const histQueryBtn = document.querySelector('button[onclick="runHistQuery()"]');
   if (histQueryBtn) histQueryBtn.textContent = t('btn-query');
@@ -14689,13 +14710,51 @@ document.addEventListener('DOMContentLoaded', () => { try { mhrBridgeRender(); }
 const SF_REPORT = { IQC: 'IQC', IPQC1: 'FAI', IPQC2: 'IPQC', FQC: 'FQC', OQC: 'OQC' };   // 內部工序代碼 → 報告代碼
 const SF_PROC = { IQC: 'IQC', FAI: 'IPQC1', IPQC: 'IPQC2', FQC: 'FQC', OQC: 'OQC' };
 // on＝顯示蘇州報告；只有打開以前用原版表單存的單時才是 false。報告只有紙本格式（工智聯格式 2026-12-18 拿掉，使用者決定）
-const SF = { on: true, ready: false, frame: null, queue: [], proc: null };
+const SF = { on: true, ready: false, frame: null, queue: [], proc: null, signs: {}, edited: new Set() };
+// ── 簽核（2026-12-22）：審核、核准、班長、生產確認由本人登入按「簽核」，規則和真正把關在 sql/QMS_SF_06_signoff.sql 的 qms_sf_sign()。
+// 這裡只是提早說明誰能簽、顯示狀態。SF.signs＝{ 報告 id: { 格子: { name, at } } }（作廢的不算）；SF.edited＝我存過的報告 id
+// 哪張報告有哪幾格：要和 qc-report/lib/templates.js 各報告的 sign 一致（test/permission-ui-test.js 會比對）
+const SF_SIGN_SLOTS = { IQC: ['reviewer'], IPQC: ['reviewer', 'leader'], FAI: ['reviewer', 'prodConfirm'], FQC: ['approver', 'reviewer'], OQC: ['approver', 'reviewer'] };
+async function sfPullSigns() {
+  if (!_sbReady || !sfSession()) return;
+  const [signs, mine] = await Promise.all([
+    sbFetchAllRows(SUPABASE_URL + '/rest/v1/qms_sf_signoffs?select=id,record_id,slot,signer_name,signed_at&voided_at=is.null&order=id.asc', { key: r => String(r.id) }),
+    sbFetchAllRows(SUPABASE_URL + '/rest/v1/qms_sf_report_editors?select=record_id&order=record_id.asc', { key: r => String(r.record_id) })]);
+  SF.signs = {};
+  signs.forEach(r => { (SF.signs[r.record_id] = SF.signs[r.record_id] || {})[r.slot] = { name: r.signer_name, at: r.signed_at }; });
+  SF.edited = new Set(mine.map(r => String(r.record_id)));
+}
+function sfRecOf(key) { try { const d = JSON.parse(localStorage.getItem(key)); return d && d.header && d.header.sf ? d : null; } catch (e) { return null; } }
+function sfSignsOf(rec) { return (rec && rec.dbId != null && SF.signs[rec.dbId]) || {}; }
+const sfSameName = (a, b) => !!String(a || '').trim() && String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
+function sfCanSign(rec, slot) {
+  const s = sfSession();
+  if (!s || !rec || rec.dbId == null || !rec.header || !rec.header.sf) return false;
+  const sf = rec.header.sf, signs = sfSignsOf(rec);
+  if (sf.status !== 'submitted' || !(SF_SIGN_SLOTS[sf.process] || []).includes(slot) || signs[slot]) return false;
+  if ((slot === 'reviewer' || slot === 'approver') && !sfCanImport()) return false;          // 審核、核准：「修改」以上
+  if (SF.edited.has(String(rec.dbId)) || sfSameName(rec.header.inspector, s.userName)) return false;   // 自己填的、改過的不能簽
+  return !Object.values(signs).some(x => sfSameName(x.name, s.userName));                    // 一人一格
+}
+// 歷史查詢用：{ left: 還沒簽的格子, mine: 我現在能簽的格子 }；不是蘇州報告或沒有簽核格＝null
+function sfSignState(rec) {
+  if (!rec || !rec.header || !rec.header.sf || rec.header.sf.status !== 'submitted') return null;
+  const slots = SF_SIGN_SLOTS[rec.header.sf.process] || [], signs = sfSignsOf(rec);
+  if (!slots.length) return null;
+  return { slots, left: slots.filter(k => !signs[k]), mine: slots.filter(k => sfCanSign(rec, k)) };
+}
+function sfSignBadge(rec) {
+  const st = sfSignState(rec); if (!st) return '';
+  const n = st.slots.length - st.left.length;
+  return st.left.length ? `<div class="sf-signst wait">${qmsEsc(sfT('awaitSign'))} ${n}/${st.slots.length}</div>` : `<div class="sf-signst done">✓ ${qmsEsc(sfT('signedAll'))}</div>`;
+}
+function sfSignOpen(key) { const rec = sfRecOf(key); if (rec) sfOpenRecord(key, rec); }
 try { localStorage.removeItem('qms_sf_form'); } catch (e) {}
 const SF_TXT = {
-  'zh-TW': { paper: '紙本格式', old: '原版表單', noSubmit: '送出需要「輸入」以上權限' },
-  'zh-CN': { paper: '纸本格式', old: '原版表单', noSubmit: '提交需要「输入」以上权限' },
-  'vi':    { paper: 'Mẫu giấy', old: 'Biểu mẫu gốc', noSubmit: 'Cần quyền "Nhập" trở lên để gửi' },
-  'th':    { paper: 'แบบกระดาษ', old: 'แบบฟอร์มเดิม', noSubmit: 'ต้องมีสิทธิ์ "กรอกข้อมูล" ขึ้นไปจึงส่งได้' }
+  'zh-TW': { signFilter: '簽核 Sign-off', signMine: '待我簽核', signBtn: '簽核', awaitSign: '待簽核', signedAll: '已簽核', paper: '紙本格式', old: '原版表單', noSubmit: '送出需要「輸入」以上權限' },
+  'zh-CN': { signFilter: '签核 Sign-off', signMine: '待我签核', signBtn: '签核', awaitSign: '待签核', signedAll: '已签核', paper: '纸本格式', old: '原版表单', noSubmit: '提交需要「输入」以上权限' },
+  'vi':    { signFilter: 'Ký duyệt Sign-off', signMine: 'Chờ tôi ký', signBtn: 'Ký duyệt', awaitSign: 'Chờ ký', signedAll: 'Đã ký đủ', paper: 'Mẫu giấy', old: 'Biểu mẫu gốc', noSubmit: 'Cần quyền "Nhập" trở lên để gửi' },
+  'th':    { signFilter: 'ลงนาม Sign-off', signMine: 'รอฉันลงนาม', signBtn: 'ลงนาม', awaitSign: 'รอลงนาม', signedAll: 'ลงนามครบ', paper: 'แบบกระดาษ', old: 'แบบฟอร์มเดิม', noSubmit: 'ต้องมีสิทธิ์ "กรอกข้อมูล" ขึ้นไปจึงส่งได้' }
 };
 const SF_ADMIN_TXT = { 'zh-TW': '匯入檢驗標準需要「修改」以上權限', 'zh-CN': '导入检验标准需要“修改”以上权限', 'vi': 'Cần quyền "Sửa" trở lên để nhập tiêu chuẩn', 'th': 'ต้องมีสิทธิ์ "แก้ไข" ขึ้นไปจึงนำเข้ามาตรฐานได้' };
 function sfT(k) { return (SF_TXT[currentLang] || SF_TXT['zh-TW'])[k]; }
@@ -14804,7 +14863,7 @@ function sfExportRecord(key, kind) {
   let rec = null; try { rec = JSON.parse(localStorage.getItem(key)); } catch (e) {}
   if (!rec || !rec.header || !rec.header.sf) { alert('找不到此筆記錄'); return; }
   const was = SF.on; SF.on = true;   // 報告頁還沒載入過就先載入；填到一半的那張不受影響
-  sfCall(a => { a.setLang(QSF_HOST.lang()); a.exportRecord(key, rec.header.sf, kind).catch(e => { console.error(e); alert('匯出失敗'); }); });
+  sfCall(a => { a.setLang(QSF_HOST.lang()); a.exportRecord(key, rec.header.sf, kind, sfSignsOf(rec)).catch(e => { console.error(e); alert('匯出失敗'); }); });
   SF.on = was; sfRenderSwitch();
 }
 function sfOpenRecord(key, recData, then) {
@@ -14814,7 +14873,7 @@ function sfOpenRecord(key, recData, then) {
   setProcess(recData.header.process);
   sfEnsure();
   sfCall(a => {
-    a.openRecord(key, recData.header.sf);
+    a.openRecord(key, recData.header.sf, sfSignsOf(recData));
     if (then === 'amend' && QSF_HOST.canAmend(key)) a.amend();
   });
 }
@@ -14867,6 +14926,21 @@ window.QSF_HOST = {
   audit: async key => (await sbFetchAllRows(SUPABASE_URL + '/rest/v1/qms_sf_audit?select=id,entry&local_key=eq.' + encodeURIComponent(key) + '&order=id.asc', { key: r => String(r.id) })).map(r => r.entry),
   // 檢驗標準（qms_sf_standards）：每次匯入新增一版，舊版留存。來源順序與「哪一版生效」在 qc-report/lib/stdstore.js
   canImport: () => sfCanImport(),   // 原 QMS「修改」以上
+  canSign: (key, slot) => sfCanSign(sfRecOf(key), slot),
+  signs: async (key, fresh) => { if (fresh) await sfPullSigns().catch(e => console.warn('sfPullSigns', e)); return sfSignsOf(sfRecOf(key)); },
+  // 錯誤訊息以 sf-sign:<代碼> 開頭（資料庫給的），報告頁照代碼顯示原因
+  sign: async (key, slot) => {
+    const rec = sfRecOf(key);
+    if (!rec || rec.dbId == null) throw new Error('sf-sign:no-record');
+    const res = await fetch(SUPABASE_URL + '/rest/v1/rpc/qms_sf_sign', { method: 'POST', body: JSON.stringify({ p_record: rec.dbId, p_slot: slot }),
+      headers: { 'apikey': SUPABASE_KEY, 'Authorization': sbAuthBearer(), 'Content-Type': 'application/json' } });
+    const txt = await res.text();
+    if (!res.ok) throw new Error((/sf-sign:[\w-]+/.exec(txt) || ['HTTP ' + res.status])[0] + ' ' + txt.slice(0, 200));
+    const v = JSON.parse(txt);
+    (SF.signs[rec.dbId] = SF.signs[rec.dbId] || {})[slot] = { name: v.signer_name, at: v.signed_at };
+    try { if (document.getElementById('hist-tbody')) sortAndRenderHist(); } catch (e) {}
+    return SF.signs[rec.dbId][slot];
+  },
   sfStd: async (q, body) => {
     const res = await fetch(SUPABASE_URL + '/rest/v1/qms_sf_standards?' + q, { method: body ? 'POST' : 'GET', body: body ? JSON.stringify(body) : undefined,
       headers: { 'apikey': SUPABASE_KEY, 'Authorization': sbAuthBearer(), 'Content-Type': 'application/json', 'Prefer': 'return=representation' } });
@@ -14983,6 +15057,7 @@ window.QSF_HOST = {
     // 進了雲端，本機這份就不留稽核紀錄；沒進雲端的要留著，之後補傳才不會漏
     if (r === true && local) { const c = JSON.parse(JSON.stringify(data)); delete c.header.sf.audit; try { localStorage.setItem(recKey, JSON.stringify(c)); } catch (e) {} }
     MHR_BRIDGE.cache = {};
+    if (cloud && data.dbId != null) { delete SF.signs[data.dbId]; SF.edited.add(String(data.dbId)); }   // 同 sql/QMS_SF_06 的觸發器
     // 全檢還沒有結論，不回寫 MHR；其餘同原版：進雲端後才回寫
     if (cloud && !isUpdate && header.mhr && h.result !== 'full') mhrBridgeWriteback(header.mhr, formNo, overall);
     setStatus('✅ ' + formNo, 'ok');

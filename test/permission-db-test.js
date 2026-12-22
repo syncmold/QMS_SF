@@ -125,6 +125,52 @@ const ALL = Object.keys(WHO).concat('stranger', 'anon'), OTHERS = ALL.filter((k)
     r = await as('editor', FIG); ok(r.n === 1 && r.rows[0].created_by === WHO.editor.name, '「修改」可以存圖，匯入者是登入的人 ' + JSON.stringify(r));
   }
 
+  console.log('• 簽核：本人登入按簽核，不能簽自己存過的報告，報告改了就作廢');
+  {
+    const TPL = require(path.join(ROOT, 'qc-report/lib/templates.js'));
+    for (const proc of ['IQC', 'IPQC', 'FAI', 'FQC', 'OQC']) {
+      const want = TPL.T[proc].sign.filter((f) => f.sign).map((f) => f.k).sort().join(',');
+      const got = (await db.query('select array_to_string(array(select unnest(qms_sf_sign_slots($1)) order by 1), \',\') v', [proc])).rows[0].v;
+      ok(want === got, proc + ' 的簽核格要和報告一致：報告 ' + want + '／資料庫 ' + got);
+    }
+    // 檢驗員（inspector）存一張首件、一張草稿；寫進去的人由觸發器記
+    const save = async (who, sf, site, insp) => (await as(who, "insert into qms_fai_records (local_key,site_code,inspector,header) values ('s'||gen_random_uuid(),$1,$2,jsonb_build_object('sf',$3::jsonb)) returning id", [site || 'SF', insp || WHO[who].name, JSON.stringify(sf)], true)).rows[0].id;
+    const FAI = { process: 'FAI', status: 'submitted', revision: 0 };
+    const sign = (who, id, slot) => as(who, 'select qms_sf_sign($1,$2) v', [id, slot], true);
+    const code = (r) => (/sf-sign:[\w-]+/.exec(r.err || '') || ['ok'])[0];
+    const r1 = await save('inspector', FAI);
+    ok(code(await sign('inspector', r1, 'prodConfirm')) === 'sf-sign:own-report', '填表的人不能簽自己的報告');
+    ok(code(await sign('inspector', r1, 'reviewer')) === 'sf-sign:role', '「輸入」不能簽審核');
+    ok(code(await sign('query', r1, 'reviewer')) === 'sf-sign:role', '「查詢」不能簽審核');
+    for (const w of ['supplier', 'supplierEditor', 'stopped']) ok(code(await sign(w, r1, 'prodConfirm')) === 'sf-sign:not-allowed', w + ' 不能簽');
+    ok(/permission denied/.test((await sign('anon', r1, 'prodConfirm')).err || ''), '沒登入不能簽');
+    ok(code(await sign('editor', r1, 'approver')) === 'sf-sign:bad-slot', '首件沒有核准這一格');
+    ok(code(await sign('gtAdmin', r1, 'reviewer')) === 'sf-sign:other-site', '別廠的人看不到就不能簽');
+    const s1 = await sign('editor', r1, 'reviewer');
+    ok(!s1.err && s1.rows[0].v.signer_name === 'editor', '「修改」可以簽審核，名字由資料庫寫 ' + (s1.err || ''));
+    ok(code(await sign('supervisor', r1, 'reviewer')) === 'sf-sign:taken', '簽過的格子不能再簽');
+    ok(code(await sign('editor', r1, 'prodConfirm')) === 'sf-sign:one-slot', '同一張報告一人只簽一格');
+    ok(code(await sign('query', r1, 'prodConfirm')) === 'ok', '「查詢」帳號可以簽生產確認');
+    ok((await as('inspector', 'select slot from qms_sf_signoffs where record_id=$1 and voided_at is null', [r1])).rows.length === 2, '看得到報告就看得到誰簽了');
+    ok((await as('anon', 'select * from qms_sf_signoffs')).rows.length === 0, '沒登入看不到簽核');
+    for (const [what, sql] of [['新增', "insert into qms_sf_signoffs (record_id,slot,signer,signer_name) values ($1,'reviewer','" + WHO.inspector.id + "','x')"], ['修改', "update qms_sf_signoffs set signer_name='x' where record_id=$1"], ['作廢', 'update qms_sf_signoffs set voided_at=now() where record_id=$1'], ['刪除', 'delete from qms_sf_signoffs where record_id=$1']])
+      for (const w of ['admin', 'dto', 'editor', 'inspector']) ok((await as(w, sql, [r1])).n === 0, w + ' 不能直接' + what + '簽核');
+    ok((await as('editor', 'select record_id from qms_sf_report_editors')).rows.length === 0 && (await as('inspector', 'select record_id from qms_sf_report_editors')).rows.some((x) => +x.record_id === +r1), '存過哪些報告只看得到自己的');
+    await as('inspector', "update qms_fai_records set inspector=inspector where id=$1", [r1], true);
+    ok((await db.query('select count(*)::int n from qms_sf_signoffs where record_id=$1 and voided_at is null', [r1])).rows[0].n === 2, '內容沒變，簽核還在');
+    await as('supervisor', "update qms_fai_records set header=jsonb_set(header,'{sf,revision}','1') where id=$1", [r1], true);
+    ok((await db.query('select count(*)::int n from qms_sf_signoffs where record_id=$1 and voided_at is null', [r1])).rows[0].n === 0, '報告改了，簽核全部作廢');
+    ok((await db.query('select count(*)::int n from qms_sf_signoffs where record_id=$1', [r1])).rows[0].n === 2, '作廢的簽核留著');
+    ok(code(await sign('supervisor', r1, 'reviewer')) === 'sf-sign:own-report', '改過報告的人也不能簽');
+    ok(code(await sign('editor', r1, 'reviewer')) === 'ok', '作廢後別人可以重簽');
+    const r2 = await save('inspector', Object.assign({}, FAI, { status: 'amending' }));
+    ok(code(await sign('editor', r2, 'reviewer')) === 'sf-sign:not-submitted', '還沒送出的報告不能簽');
+    const r3 = (await db.query("insert into qms_fai_records (local_key,site_code,inspector,header) values ('old','SF','Supervisor ','{\"sf\":{\"process\":\"FQC\",\"status\":\"submitted\"}}') returning id")).rows[0].id;
+    ok(code(await sign('supervisor', r3, 'reviewer')) === 'sf-sign:own-report', '舊報告：檢驗員欄是本人名字也不能簽');
+    ok(code(await sign('gtLook', r3, 'approver')) === 'ok' && code(await sign('dto', r3, 'reviewer')) === 'ok', '跨廠查得到的「修改」、系統管理員可以簽');
+    await db.exec('delete from qms_sf_signoffs; delete from qms_sf_report_editors; delete from qms_fai_records');
+  }
+
   console.log('• 稽核紀錄、沒登入的人、漏掉的表');
   await db.exec(`insert into qms_fai_records (local_key,header) values ('k','{"sf":{"audit":[{"at":1}]}}')`);
   for (const w of ADMINS) ok((await as(w, 'select * from qms_sf_audit')).rows.length === 1, w + ' 看得到稽核');
@@ -132,7 +178,7 @@ const ALL = Object.keys(WHO).concat('stranger', 'anon'), OTHERS = ALL.filter((k)
   const tables = (await db.query("select c.relname t, c.relrowsecurity rls from pg_class c where c.relnamespace='public'::regnamespace and c.relkind='r' order by 1")).rows;
   ok(tables.every((x) => x.rls || /^mhr_/.test(x.t)), '每張表都開了 RLS：' + tables.filter((x) => !x.rls).map((x) => x.t));
   // 每張 QMS 表都要在這裡：records＝登入者都能寫的檢驗紀錄；其餘上面各有測試
-  const KNOWN = { records: ['qms_fai_records', 'qms_cpk_records', 'qms_part_specs', 'qms_ncr_records'], tested: ['qms_site_config', 'qms_supplier_list', 'qms_oms_people', 'oms_factories', 'qms_profiles', 'qms_sf_standards', 'qms_sf_figures', 'qms_sf_sysadmins', 'qms_sf_audit'] };
+  const KNOWN = { records: ['qms_fai_records', 'qms_cpk_records', 'qms_part_specs', 'qms_ncr_records'], tested: ['qms_site_config', 'qms_supplier_list', 'qms_oms_people', 'oms_factories', 'qms_profiles', 'qms_sf_standards', 'qms_sf_figures', 'qms_sf_sysadmins', 'qms_sf_audit', 'qms_sf_signoffs', 'qms_sf_report_editors'] };
   const unknown = tables.map((x) => x.t).filter((t) => !/^mhr_/.test(t) && !KNOWN.records.concat(KNOWN.tested).includes(t));
   ok(!unknown.length, '有表沒說明誰能寫，請補上測試：' + unknown);
   for (const { t } of tables) if (t !== 'qms_site_config' && t !== 'oms_factories') ok((await as('anon', `select * from ${t}`)).rows.length === 0, '沒登入讀不到 ' + t);
