@@ -101,7 +101,7 @@ const ADMIN = { userName: '測試管理員', isAdmin: true, sysAdmin: true, site
     }
     await page.setViewportSize({ width: 1440, height: 900 }); await page.click('#qs-nav-fai'); await page.click('#qs-avatar-btn');
     await page.mouse.click(1200, 500); await page.waitForTimeout(200); ok(!(await page.isVisible('#qs-menu')), '點報告內容也會收起選單');
-    ok((await page.textContent('#qs-user-name')) === '測試管理員' && /V\d+/.test(await page.textContent('#qs-side-ver')), '左下角有姓名和版本 ' + await page.textContent('#qs-user-name'));
+    ok((await page.textContent('#qs-user-name')) === '測試管理員' && !/V\d{3}/.test(await page.innerText('body') + await page.title()), '左下角有姓名，畫面和分頁標題都沒有版本號 ' + await page.textContent('#qs-user-name'));
     for (const [id, l, t] of [['zhcn', '报告种类', '工作台'], ['vi', 'Loại báo cáo', 'Bàn làm việc'], ['th', 'ประเภทรายงาน', 'หน้างาน'], ['zhtw', '報告種類', '工作台']]) {
       await page.click('#qs-avatar-btn'); await page.click('#lang-' + id); await page.waitForTimeout(200);
       ok((await page.textContent('#qs-fai-proc .qs-proc-l')) === l && (await page.textContent('#qs-nav-home')) === t && !(await page.isVisible('#qs-menu')), '從選單換語言 ' + id);
