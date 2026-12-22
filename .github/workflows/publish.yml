@@ -1,6 +1,6 @@
 # 蘇州用的測試站（GitHub Pages）＝ main。workflow `test` 在 main 上通過後才發布；沒過就停在上一版。
 # 退版：手動執行，填要回去的 tag 或 commit（要已經在 main 裡，而且是這支流程上線之後的版本）。
-# 連的是測試資料庫，和 Vercel 上的開發站（develop）同一個。
+# 連的是雲端測試資料庫（qms-sf-test）；開發用本機資料庫（test/local.sh）。
 # job 不可以叫 pages：那是 main 的必過檢查的名字（在 test.yml）。
 name: publish
 on:

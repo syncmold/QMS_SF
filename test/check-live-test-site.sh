@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # GET the public test site and fail unless that page is the test build.
 # Production and test project refs are read from index.html and test/build-test.sh.
-# Site to check: first argument, or the Vercel site when there is none.
+# Site to check: first argument, or the site Suzhou uses when there is none.
 # GET only: no login, no writes.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -37,26 +37,12 @@ if grep -q "$marker" index.html; then
   die "正式 index.html 不該含測試補丁"
 fi
 
-site=${1:-}
-if [[ -z "$site" ]]; then
-  site=$(grep -h -o 'https://qms-sf-test\.vercel\.app' README.md | sort -u)
-  [[ "$site" == "https://qms-sf-test.vercel.app" ]] || die "repo 裡的測試站網址不一致"
-fi
+site=${1:-https://syncmold.github.io/QMS_SF/}
 
-# Push to main: Vercel needs a moment. Schedule and local runs just recheck what is already live.
-# CHECK_ATTEMPTS / CHECK_INITIAL_SLEEP / CHECK_PAUSE override the defaults (used by a local failure drill).
-case "${GITHUB_EVENT_NAME:-}" in
-  push)
-    attempts=16
-    initial=25
-    pause=15
-    ;;
-  *)
-    attempts=3
-    initial=0
-    pause=10
-    ;;
-esac
+# CHECK_ATTEMPTS / CHECK_INITIAL_SLEEP / CHECK_PAUSE override the defaults (publish.yml waits longer for a new release).
+attempts=3
+initial=0
+pause=10
 attempts=${CHECK_ATTEMPTS:-$attempts}
 initial=${CHECK_INITIAL_SLEEP:-$initial}
 pause=${CHECK_PAUSE:-$pause}
