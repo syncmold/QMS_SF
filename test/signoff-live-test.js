@@ -1,12 +1,12 @@
 /*
  * 簽核實測：真的登入本機資料庫。品檢送出一張首件報告 → 主管登入、在畫面上按「簽核」→ 資料庫記下是誰簽的。
  * 規則逐條的測試在 permission-db-test.js；這裡看網頁、登入、API、資料庫接起來對不對。會寫入本機資料庫。
- *   先跑 bash test/local.sh，再 NODE_PATH=<有 playwright 的 node_modules> [BROWSER=chrome] QMS_TEST_PW=<.env.local 裡的值> node test/signoff-live-test.js
+ *   先跑 bash test/local.sh（網頁在別的埠時設 QMS_BASE），再 NODE_PATH=<有 playwright 的 node_modules> [BROWSER=chrome] QMS_TEST_PW=<.env.local 裡的值> node test/signoff-live-test.js
  */
 'use strict';
 const { chromium } = require('playwright');
 const RPT = require('../qc-report/lib/report.js');
-const PW = process.env.QMS_TEST_PW, base = 'http://localhost:8790/';
+const PW = process.env.QMS_TEST_PW, base = process.env.QMS_BASE || 'http://localhost:8790/';
 if (!PW) { console.error('請設定 QMS_TEST_PW'); process.exit(2); }
 let fails = 0, checks = 0;
 function ok(c, m) { checks++; if (!c) { fails++; console.log('  FAIL ' + m); } }
@@ -20,7 +20,7 @@ function ok(c, m) { checks++; if (!c) { fails++; console.log('  FAIL ' + m); } }
 
   console.log('• 品檢送出，誰不能簽');
   const no = 'SF-FAI-TEST-' + Date.now(), rp = RPT.newReport('FAI', null, { user: '蘇州品檢(測試)' }); rp.header.partNo = 'P-1'; rp.header.inspector = '蘇州品檢(測試)'; rp.status = 'submitted'; rp.submittedBy = '蘇州品檢(測試)';
-  const saved = await call(qc, '/rest/v1/qms_fai_records', { local_key: 'fai_record_' + no, form_no: no, site_code: 'SF', process: 'IPQC1', partno: 'P-1', partname: 'x', inspector: '蘇州品檢(測試)', overall: 'PASS', saved_at: new Date().toISOString(),
+  const saved = await call(qc, '/rest/v1/qms_fai_records', { local_key: 'fai_record_' + no, form_no: no, site_code: 'SF', process: 'IPQC1', partno: 'P-1', partname: 'x', inspector: '蘇州品檢(測試)', overall: 'PASS' /* 判定是空的，網頁會重算成 ALERT */, saved_at: new Date().toISOString(),
     header: { process: 'IPQC1', partno: 'P-1', partname: 'x', inspector: '蘇州品檢(測試)', date: '2026-12-22', sf: RPT.pack(rp) }, rows: [] });
   ok(saved.ok, '品檢存單 ' + JSON.stringify(saved.b).slice(0, 200)); const id = saved.ok && saved.b[0].id;
   const sign = (tok, slot) => call(tok, '/rest/v1/rpc/qms_sf_sign', { p_record: id, p_slot: slot }), why = (r) => (r.ok ? 'signed' : r.b.message);
@@ -34,9 +34,14 @@ function ok(c, m) { checks++; if (!c) { fails++; console.log('  FAIL ' + m); } }
   try {
     const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage(); page.setDefaultTimeout(20000);
     page.on('pageerror', (e) => errors.push(String(e))); page.on('dialog', (d) => d.accept());
+    const wrote = []; page.on('request', (q) => { if (/\/qms_fai_records/.test(q.url()) && q.method() !== 'GET') wrote.push(q.method()); });
     await page.goto(base); await page.fill('#login-email-input', 'sf.lead@test.local'); await page.fill('#login-password-input', PW); await page.click('#login-btn');
     await page.waitForFunction(() => window.SF ? SF.ready : typeof SF !== 'undefined' && SF.ready);
     const k = 'fai_record_' + no; await page.waitForFunction((k) => { try { return !!JSON.parse(localStorage.getItem(k)).dbId; } catch (e) { return false; } }, k);
+    await page.evaluate(() => { switchTabForce('hist'); runHistQuery(); }); await page.waitForTimeout(1000);
+    ok(await page.evaluate((no) => document.getElementById('hist-tbody').innerText.includes(no), no), '歷史清單看得到這張單');
+    const mine = (await call(lead, '/rest/v1/qms_sf_report_editors?select=record_id&record_id=eq.' + id)).b;
+    ok(Array.isArray(mine) && !mine.length, '只看清單不算修改：' + JSON.stringify(mine) + '，登入後的寫入 ' + JSON.stringify(wrote));
     await page.evaluate((k) => sfOpenRecord(k, JSON.parse(localStorage.getItem(k))), k);
     const fr = () => page.frames().find((f) => /qc-report\/entry/.test(f.url()));
     await fr().waitForFunction((k) => window.QcApp && QcApp.state.recordKey === k && document.querySelector('[data-sign="reviewer"]:not(.off)'), k);

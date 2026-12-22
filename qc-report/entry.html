@@ -106,7 +106,7 @@
   #sheet .withbtn button, #sheet .withbtn .signbtn { padding: 0 5px; }
   .mix { display: flex; gap: 6px; align-items: center; } .mix > * { flex: 1 1 0; min-width: 0; } .mix > .seg { flex: 4 1 0; }
   .more.fig { font-size: 12px; filter: grayscale(1); } .more.fig:hover { filter: none; }
-  .more { border: 0; background: none; color: var(--mute); cursor: pointer; padding: 0 3px; font-size: 13px; float: right; } .more.has { color: var(--pri); font-weight: 700; } .more.bad { color: var(--bad-t); font-weight: 700; }
+  .more { border: 0; background: none; color: var(--mute); cursor: pointer; padding: 0 3px; font-size: 13px; float: right; }
   .duo { display: flex; gap: 6px; align-items: center; } .duo > * { flex: 1; min-width: 0; } .duo > .muted { flex: 0 1 auto; } .duo > input { min-width: 48px; }
   .duo > .muted b { display: inline-block; min-width: 3ch; text-align: right; font-variant-numeric: tabular-nums; }  /* room for three digits, so the field beside it keeps its size */
   /* Fields beside the form: heading left as well */
@@ -505,9 +505,9 @@
     }
     if (c.t === 'head') kids = [c.num ? String(c.num) : L(c.l)];   // 1 2 3 over the readings say which reading: a label, so left (2026-12-18)
     if (c.t === 'text') kids = [c.raw ? (c.key ? t(c.key) + '：' : '') + c.raw : L(c.l)];
-    if (c.t === 'name') { kids = [FORM.itemName(it), el('span', { class: 'tag', title: t('cls'), text: it.cls || '—' }), flagIcon(it), moreBtn(it), figBtn(it)]; at.title = it.method || null; }
+    if (c.t === 'name') { kids = [FORM.itemName(it), el('span', { class: 'tag', title: t('cls'), text: it.cls || '—' }), flagIcon(it), figBtn(it)]; at.title = it.method || null; }
     if (c.t === 'spec') {
-      kids = [(c.slot ? L(c.slot) + '  ' : '') + (c.bare ? '' : FORM.itemName(it) + '  ') + FORM.tolerance(it)].concat(c.bare ? [] : [flagIcon(it), moreBtn(it), figBtn(it)]);
+      kids = [(c.slot ? L(c.slot) + '  ' : '') + (c.bare ? '' : FORM.itemName(it) + '  ') + FORM.tolerance(it)].concat(c.bare ? [] : [flagIcon(it), figBtn(it)]);
       at.title = [it.group, it.cls, it.method, EXP.specText(it)].filter(Boolean).join(' · ');
     }
     if (c.t === 'read') kids = [reading(it, c.i, c.ord)];
@@ -521,12 +521,6 @@
     at.class = cls;
     return el('td', at, kids);
   }
-  /* Remark, tool and pictures of an item have no place on the paper form: they open below it. */
-  function moreBtn(it) { return el('button', { type: 'button', class: 'more', 'data-more': it.seq, title: t('itemNote') + (it.method ? ' · ' + it.method : ''), text: '✎', onclick: function () {
-    state.open = state.open || {}; state.open[it.seq] = 1;
-    if (it.kind === 'qual') renderQual(); else renderNotes(); refresh();
-    var n = document.querySelector('[data-path="' + it.kind + '.' + it.seq + '.note"]'); if (n) { n.scrollIntoView({ block: 'center' }); n.focus(); }
-  } }); }
   /* The drawing of the SIP page the item comes from (附圖), with a ring at its balloon: fetched when somebody opens it. */
   var figOf = QcFigure.cached(function (h) { return STORE.figGet ? STORE.figGet(h) : ''; });
   function figBtn(it) {
@@ -537,7 +531,7 @@
     } });
   }
   function detailOf(it) { var m = state.r[it.kind][it.seq] || {}; return !!(m.note || (m.photos || []).some(Boolean)); }
-  function needsRow(it) { return RPT.itemResult(state.r, it) === 'fail' || detailOf(it) || !!(state.open || {})[it.seq]; }
+  function needsRow(it) { return RPT.itemResult(state.r, it) === 'fail' || detailOf(it); }
   function renderExtra(tpl) {
     var r = state.r, ex = $('#extra'); ex.innerHTML = '';
     TPL.beside(r).extra.forEach(function (k) { ex.appendChild(cellNode(tpl, TPL.cell(r.process, k))); });
@@ -698,7 +692,7 @@
     paintQ(inp, it, v, v !== '' && STD.looksLikeTypo(it, v) && !(m.typoOk && m.typoOk[i] === v));
     return inp;
   }
-  /* Remark and pictures of measured items: only the ones that failed, have some, or were opened (✎). */
+  /* Remark and pictures of measured items: no place on the paper form, so rows below it, only for the ones that failed or have some. */
   function noteItems() {
     var list = state.r.items.filter(function (it) { return it.kind === 'quant' && needsRow(it); });
     return FORM.byBubble(list);   // in the order of the form above (2026-12-18)
@@ -729,7 +723,6 @@
   function paintItems() {
     var by = {}; state.r.items.forEach(function (it) { by[it.seq] = it; });
     document.querySelectorAll('[data-judge]').forEach(function (n) { var it = by[n.getAttribute('data-judge')]; n.innerHTML = ''; if (it) n.appendChild(resChip(RPT.itemResult(state.r, it), !!n.closest('#sheet'))); });
-    document.querySelectorAll('[data-more]').forEach(function (n) { var it = by[n.getAttribute('data-more')]; if (it) n.className = 'more' + (RPT.itemResult(state.r, it) === 'fail' ? ' bad' : detailOf(it) ? ' has' : ''); });
   }
   function focusNext(inp) {
     var all = Array.prototype.slice.call(document.querySelectorAll('input.qv')).sort(function (a, b) { return a.dataset.ord - b.dataset.ord; });

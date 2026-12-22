@@ -5778,10 +5778,11 @@ function getAllRecords() {
       //  蘇州五張報告例外：判定還看定性項目、抽樣 Ac/Re 與人員選的特採／全檢，rows 裡沒有這些
       const overall = d.header.sf ? sfOverall(d.header.sf) : calcOverallFromRows(d.rows || []);
       // 若儲存值與重算結果不一致，靜默回寫修正（含雲端）
+      //  蘇州報告只改本機、不回寫雲端：看清單的人不能變成改過這張單的人（sql/QMS_SF_06 會記編輯者，記了就不能簽核）
       if (d.overall !== overall && d.isRecord) {
         d.overall = overall;
         try { localStorage.setItem(k, JSON.stringify(d)); } catch(e) {}
-        if (_sbReady && d.formNo) {
+        if (_sbReady && d.formNo && !d.header.sf) {
           fetch(SUPABASE_URL + '/rest/v1/qms_fai_records?form_no=eq.' + encodeURIComponent(d.formNo), {
             method: 'PATCH',
             headers: { 'apikey': SUPABASE_KEY, 'Authorization': sbAuthBearer(),
