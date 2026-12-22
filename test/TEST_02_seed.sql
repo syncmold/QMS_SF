@@ -38,7 +38,8 @@ end $$;
 
 insert into public.qms_profiles (id, email, name, emp_id, site_code, account_type, qms_role) values
   (pg_temp.mk_user('admin@id.syncmold.com.tw', :'test_pwd'), 'admin@id.syncmold.com.tw', 'Admin', null, null, 'admin', 'admin'),
-  (pg_temp.mk_user('sf.qc@test.local', :'test_pwd'), 'sf.qc@test.local', '蘇州品檢(測試)', 'SF0001', 'SF', 'site', 'supervisor'),
+  (pg_temp.mk_user('sf.qc@test.local', :'test_pwd'), 'sf.qc@test.local', '蘇州品檢(測試)', 'SF0001', 'SF', 'site', 'inspector'),
+  (pg_temp.mk_user('sf.lead@test.local', :'test_pwd'), 'sf.lead@test.local', '蘇州主管(測試)', 'SF0003', 'SF', 'site', 'supervisor'),
   (pg_temp.mk_user('sf.view@test.local', :'test_pwd'), 'sf.view@test.local', '蘇州查詢(測試)', 'SF0002', 'SF', 'site', 'query'),
   (pg_temp.mk_user('gt.qc@test.local', :'test_pwd'), 'gt.qc@test.local', '觀音品檢(測試)', 'GT0001', 'GT', 'site', 'supervisor')
 on conflict (id) do nothing;
@@ -56,6 +57,7 @@ on conflict (code) do nothing;
 insert into public.qms_oms_people (emp_id, name, eng_name, email, factory_code, dept, title) values
   ('SF0001', '蘇州品檢(測試)', 'SF QC', 'sf.qc@test.local', 'SF', '品保', '檢驗員'),
   ('SF0002', '蘇州查詢(測試)', 'SF View', 'sf.view@test.local', 'SF', '品保', '組長'),
+  ('SF0003', '蘇州主管(測試)', 'SF Lead', 'sf.lead@test.local', 'SF', '品保', '課長'),
   ('GT0001', '觀音品檢(測試)', 'GT QC', 'gt.qc@test.local', 'GT', '品保', '檢驗員')
 on conflict (emp_id) do nothing;
 insert into public.qms_supplier_list (code, name) values ('SUP-T01', '測試供應商') on conflict (code) do nothing;

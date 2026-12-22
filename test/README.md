@@ -35,7 +35,8 @@ bash test/local.sh
 
 | 帳號 | 身分 | 看得到的 MHR 資料 |
 | --- | --- | --- |
-| `sf.qc@test.local` | 蘇州 SF 品檢（刪除權限） | 只有 SF |
+| `sf.qc@test.local` | 蘇州 SF 品檢（輸入：填表，不能匯入標準） | 只有 SF |
+| `sf.lead@test.local` | 蘇州 SF 主管（刪除權限：可匯入標準、審核、核准） | 只有 SF |
 | `sf.view@test.local` | 蘇州 SF 查詢 | 只有 SF |
 | `gt.qc@test.local` | 觀音 GT 品檢 | 只有 GT（用來驗證廠區隔離） |
 | `admin@id.syncmold.com.tw` | QMS 管理員 | 全部 |
@@ -49,7 +50,7 @@ bash test/local.sh
 psql "$TEST_DB_URL" -v test_pwd="$QMS_TEST_PW" -f test/TEST_02_seed.sql
 ```
 
-`test/sf-report-test.js` 同樣讀 `QMS_TEST_PW`，沒設就會停。
+`test/sf-report-test.js`（填五張報告）和 `test/signoff-live-test.js`（簽核）真的登入本機資料庫，先跑 `bash test/local.sh`。兩支都讀 `QMS_TEST_PW`，沒設就會停；值在 `.env.local`。
 
 ## 假資料
 
