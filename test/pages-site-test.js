@@ -23,6 +23,7 @@ const ok = (c, m) => { console.log((c ? '✔ ' : '✘ ') + m); if (!c) fail.push
   page.on('pageerror', e => errs.push(e.message));
   await page.goto(url, { waitUntil: 'load' });
   ok(await page.locator('input[type=password]:visible').count() > 0, '首頁顯示登入畫面');
+  ok((await page.title()) === 'QMS 品質管理系統 (Beta SF/JS)' && (await page.locator('.login-logo-title').allInnerTexts()).join(' ') === 'QMS 品質管理系統 (Beta SF/JS)' && !/V\d{3}/.test(await page.innerText('#login-screen')), '名稱和正式 QMS 分得開，沒有版本號');
   ok(await page.evaluate(() => typeof testLocalLogin === 'function'), '是測試版（有測試登入替身）');
   for (const f of ['entry', 'standards']) {
     const r = await page.goto(url + 'qc-report/' + f + '.html?embed=1', { waitUntil: 'load' });
