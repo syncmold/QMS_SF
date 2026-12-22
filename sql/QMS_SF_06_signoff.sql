@@ -54,11 +54,13 @@ language sql immutable set search_path = '' as $$
     else '{}'::text[] end
 $$;
 
--- 報告存檔時：記下是誰存的；內容變了，之前的簽核作廢
+-- 報告存檔時：內容變了才記下是誰存的，之前的簽核也作廢
+-- 只改 overall 不算：它是從 header.sf 的判定算出來的，舊版網頁光看歷史清單就會重算回寫。其他欄位（檢驗員、料號、照片…）改了都算
 create or replace function public.qms_sf_report_saved() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
-  if auth.uid() is not null then
+  if auth.uid() is not null
+     and (tg_op = 'INSERT' or (to_jsonb(old) - 'overall') is distinct from (to_jsonb(new) - 'overall')) then
     insert into public.qms_sf_report_editors (record_id, user_id) values (new.id, auth.uid()) on conflict do nothing;
   end if;
   if tg_op = 'UPDATE' and (old.header -> 'sf') is distinct from (new.header -> 'sf') then

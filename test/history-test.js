@@ -46,6 +46,7 @@ const RECS = [rec('OQC', 'SH-OQC-261217-0001', '2026-12-17T01:00:00Z', 'pass', Q
     const page = await ctx.newPage();
     page.on('pageerror', (e) => errors.push(String(e.stack || e))); page.on('dialog', (d) => d.accept());
     // 雲端同步每次完成都會重畫清單、收起展開的明細，所以等請求全部結束（1 秒內沒有新的）才開始
+    const wrote = []; page.on('request', (q) => { if (/\/qms_fai_records/.test(q.url()) && q.method() !== 'GET') wrote.push(q.method() + ' ' + new URL(q.url()).search); });
     let busy = 0, last = Date.now(); const cloud = (q) => /supabase\.co\//.test(q.url());
     page.on('request', (q) => { if (cloud(q)) { busy++; last = Date.now(); } });
     for (const e of ['requestfinished', 'requestfailed']) page.on(e, (q) => { if (cloud(q)) { busy--; last = Date.now(); } });
@@ -91,6 +92,8 @@ const RECS = [rec('OQC', 'SH-OQC-261217-0001', '2026-12-17T01:00:00Z', 'pass', Q
       return [f('SH-OQC-261217-0001', 1), f('SH-IQC-261217-0001', 0)]; });
     eq(ex[0], ['16.', '卡尺', '只有下限', '', '', '', '', '', 10, 12.5, 13.5, 13, '', '', '', 'OK', ''], '匯出：蘇州報告');
     eq(ex[1].slice(0, 5), ['1', '分厘卡', '', 'FAI', 10], '匯出：原版表單');
+    // 三張單存的 overall 都是空的，和重算的不同：原版表單照舊回寫，蘇州報告不可以（寫了就被記成改過這張單，不能簽核）
+    eq([...new Set(wrote)], ['PATCH ?form_no=eq.SH-IQC-261217-0001'], '只看清單，蘇州報告不寫回雲端');
     eq(errors, [], '頁面錯誤');
   } catch (e) { fails++; console.log('  CRASH', e.stack); }
   await browser.close();

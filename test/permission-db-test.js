@@ -163,6 +163,11 @@ const ALL = Object.keys(WHO).concat('stranger', 'anon'), OTHERS = ALL.filter((k)
     ok((await db.query('select count(*)::int n from qms_sf_signoffs where record_id=$1', [r1])).rows[0].n === 2, '作廢的簽核留著');
     ok(code(await sign('supervisor', r1, 'reviewer')) === 'sf-sign:own-report', '改過報告的人也不能簽');
     ok(code(await sign('editor', r1, 'reviewer')) === 'ok', '作廢後別人可以重簽');
+    // 只看清單不算修改：舊版網頁看歷史清單時會回寫 overall；其他欄位真的改了才算，就算改的不是 header.sf
+    const r4 = await save('inspector', FAI), wrote = async (who, set) => (await as(who, 'update qms_fai_records set ' + set + ' where id=$1', [r4], true)).n;
+    ok(await wrote('editor', "overall='ALERT'") === 1 && await wrote('editor', 'header=header') === 1 && code(await sign('editor', r4, 'reviewer')) === 'ok', '只看清單（回寫 overall）不算修改，還能簽核');
+    ok(await wrote('query', "inspector='別人'") === 1 && code(await sign('query', r4, 'prodConfirm')) === 'sf-sign:own-report', '只改檢驗員欄也算修改，不能簽');
+    ok(await wrote('inspector', "overall='PASS',inspector='別人'") === 1 && code(await sign('inspector', r4, 'prodConfirm')) === 'sf-sign:own-report', '填表的人回寫 overall 之後還是不能簽');
     const r2 = await save('inspector', Object.assign({}, FAI, { status: 'amending' }));
     ok(code(await sign('editor', r2, 'reviewer')) === 'sf-sign:not-submitted', '還沒送出的報告不能簽');
     const r3 = (await db.query("insert into qms_fai_records (local_key,site_code,inspector,header) values ('old','SF','Supervisor ','{\"sf\":{\"process\":\"FQC\",\"status\":\"submitted\"}}') returning id")).rows[0].id;
