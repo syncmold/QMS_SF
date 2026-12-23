@@ -68,14 +68,14 @@ const REP = { IQC: 'IQC', IPQC1: 'FAI', IPQC2: 'IPQC', FQC: 'FQC', OQC: 'OQC' };
     const res = await r.fetch(), b = await res.json();
     return r.fulfill({ response: res, json: Array.isArray(b) ? b.map((x) => ('qms_role' in x ? Object.assign(x, { qms_role: 'admin' }) : x)) : b });
   });
-  /* 稽核紀錄：照常記；填表區不顯示；管理員從查詢打開才看得到，匯出才附工作表 */
+  /* 稽核紀錄：照常記；填表區不顯示；管理員從查詢打開才看得到；匯出只有紙本那一張，不附 */
   const auditView = async (key) => {
     await st(() => { window.__lastExport = null; });
     await page.evaluate((k) => sfExportRecord(k), key); await fr().waitForFunction(() => window.__lastExport);
     return st(async () => {
       const wb = new ExcelJS.Workbook(); await wb.xlsx.load(window.__lastExport.buf);
       const n = document.querySelector('#secAudit');
-      return { kept: QcApp.state.r.audit.length, log: (QcApp.state.log || []).length, shown: n.getClientRects().length > 0, rows: document.querySelectorAll('#audit tr').length, sheet: wb.worksheets.some((w) => w.name === QcI18n.t('audit', QcApp.state.lang)) };
+      return { kept: QcApp.state.r.audit.length, log: (QcApp.state.log || []).length, shown: n.getClientRects().length > 0, rows: document.querySelectorAll('#audit tr').length, sheets: wb.worksheets.length };
     });
   };
   const shot = async (n) => { if (SHOTS) await page.screenshot({ path: path.join(SHOTS, n + '.png') }); };
@@ -221,7 +221,7 @@ const REP = { IQC: 'IQC', IPQC1: 'FAI', IPQC2: 'IPQC', FQC: 'FQC', OQC: 'OQC' };
       if (p === 'IQC') ok(/^\d{11}$/.test(s.lot || ''), 'IQC 批次管制編碼 ' + s.lot);
       keys[p] = s.key;
       const av = await auditView(s.key);
-      ok(av.kept === 0 && (av.log > 0) === ADMIN && !av.shown && av.rows === 0 && av.sheet === ADMIN, p + ' 填表區的稽核紀錄 ' + JSON.stringify(av));
+      ok(av.kept === 0 && (av.log > 0) === ADMIN && !av.shown && av.rows === 0 && av.sheets === 1, p + ' 填表區的稽核紀錄 ' + JSON.stringify(av));
       const rec = await page.evaluate((k) => { const r = getAllRecords().find((x) => x.key === k); return r && { o: r.overall, p: r.process, part: r.partno, d: r.date, ins: r.inspector, sh: r.data.header.shift, n: JSON.stringify(r.data).length }; }, s.key);
       ok(rec && rec.o === 'PASS' && rec.p === p && rec.part && rec.d && rec.ins === user && rec.sh, p + ' 查詢讀得到 ' + JSON.stringify(rec));
       if (!LIVE) {
@@ -244,7 +244,7 @@ const REP = { IQC: 'IQC', IPQC1: 'FAI', IPQC2: 'IPQC', FQC: 'FQC', OQC: 'OQC' };
       ok(s.ok, p + ' 內容指紋一致');
       ok(!(await page.evaluate((k) => 'audit' in JSON.parse(localStorage.getItem(k)).header.sf, keys[p])), p + ' 本機那份不留稽核紀錄');
       const av = await auditView(keys[p]);
-      ok(av.kept === 0 && av.shown === ADMIN && (av.log > 0) === ADMIN && av.rows === (ADMIN ? av.log + 1 : 0) && av.sheet === ADMIN, p + ' 查詢打開的稽核紀錄 ' + JSON.stringify(av));
+      ok(av.kept === 0 && av.shown === ADMIN && (av.log > 0) === ADMIN && av.rows === (ADMIN ? av.log + 1 : 0) && av.sheets === 1, p + ' 查詢打開的稽核紀錄 ' + JSON.stringify(av));
       if (SHOTS) { await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight)); await page.waitForTimeout(300); await shot('6_bottom_' + p); await page.evaluate(() => scrollTo(0, 0)); }
     }
     const last = Object.keys(keys).pop();

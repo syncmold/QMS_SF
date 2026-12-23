@@ -1,8 +1,8 @@
 /* Excel export of a report (filled or blank) with ExcelJS.
- * Sheet 1 is the paper form, cell by cell (form.js): heading left, entry right, boxes to tick (☑ □).
- * Sheet 2 lists every inspection item with tool, remark and pictures, which the paper has no room for.
- * Sheet 3 has the fields the paper form does not have (班別, 版次, 內容指紋 ...).
- * The PDF prints sheets 1 and 2.
+ * One sheet: the paper form, cell by cell (form.js): heading left, entry right, boxes to tick (☑ □).
+ * What the paper has no place for (remarks and pictures of an item, 班別, 版次, 內容指紋, the audit log ...)
+ * is not exported; it stays in the record and on the page (decided 2026-12-23).
+ * The PDF is drawn from the same sheet.
  * Alignment rule, enforced in ONE place (put()): text left, numbers right.
  * Numbers are written as real numbers (not text) with a fixed number format.
  * The two title rows are the only centred cells.
@@ -17,6 +17,7 @@
   var thin = { style: 'thin', color: { argb: 'FF808080' } };
   var GREY = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF2F2F2' } };
   var UNIT = 2.7;   // width of one grid unit in characters
+  var PAGE = 1200;   // points of row height on one A4 page, with the 48 units scaled to its width
   var BORDER = { top: thin, left: thin, bottom: thin, right: thin };
 
   function isNum(v) { return typeof v === 'number' && isFinite(v); }
@@ -126,12 +127,12 @@
     }, 0);
   }
 
-  /* Build a workbook. opts: { lang, blank, exportedAt, hash, audit } */
+  /* Build a workbook. opts: { lang, blank } */
   function build(ExcelJS, r, opts) {
     opts = opts || {};
     var lang = opts.lang || 'tw', blank = !!opts.blank;
     var t = function (k) { return I18N.t(k, lang); }, P = function (l) { return I18N.pick(l, lang); };
-    var tpl = TPL.T[r.process], nS = r.samples, COLS = 9 + nS;
+    var tpl = TPL.T[r.process];
     var wb = new ExcelJS.Workbook();
     wb.creator = 'QMS_SF'; wb.created = new Date();
     var no = blank ? '' : String(r.header.archiveNo || r.header.lotNo || '');
@@ -140,23 +141,6 @@
     var widths = Array.from({ length: FORM.COLS }, function () { return UNIT; });
     fs.columns = widths.map(function (w) { return { width: w }; });
     formSheet(fs);
-
-    // ---------- every item: sheet 2 ----------
-    var ws = wb.addWorksheet(t('detailSheet'), { pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
-    ws.columns = [14, 34, 18, 28].map(function (w) { return { width: w }; }).concat(Array.from({ length: COLS - 4 }, function () { return { width: 11 }; }));
-    function put(rr, cc, v, o) { return putCell(ws, rr, cc, v, o); }
-    /* One row of cells [{ c, v, o }]: the last one reaches the last column. */
-    function line(rr, cells) {
-      cells.forEach(function (x, k) {
-        put(rr, x.c, x.v, x.o);
-        var end = k + 1 < cells.length ? cells[k + 1].c - 1 : COLS;
-        if (end > x.c) ws.mergeCells(rr, x.c, rr, end);
-      });
-    }
-    function bar(rr, text, o, height) { line(rr, [{ c: 1, v: text, o: o }]); if (height) ws.getRow(rr).height = height; }
-    var row = 1;
-    bar(row++, t('company'), { center: true, size: 14 }, 24);
-    bar(row++, P(tpl.title) + '　' + t('detailSheet') + (no ? '　' + no : ''), { center: true, size: 12 }, 20);
 
     /* The paper form. */
     function formSheet(ws) {
@@ -175,7 +159,11 @@
           col += c.w;
         });
       });
-      Object.keys(high).forEach(function (k) { ws.getRow(Number(k)).height = Math.max(18, Math.ceil(high[k] * 14 + 4)); });
+      // The paper is one page. A form a little too long for it gets lower rows, not smaller letters; a much longer one runs on.
+      function heights(air) { return Object.keys(high).map(function (k) { return [Number(k), Math.max(14 + air, Math.ceil(high[k] * 14 + air))]; }); }
+      function total(list) { return list.reduce(function (n, x) { return n + x[1]; }, 2 * 28); }
+      var roomy = heights(4), tight = heights(1);
+      (total(roomy) > PAGE && total(tight) <= PAGE ? tight : roomy).forEach(function (x) { ws.getRow(x[0]).height = x[1]; });
     }
     function content(c) {
       var m;
@@ -198,97 +186,6 @@
         return { v: xs.map(function (x) { return x.v; }).filter(function (v) { return v !== '' && v != null; }).join(c.cells[1].kind === 'samp' ? '  ' : '：'), text: true };
       }
       return { v: '', text: true };
-    }
-
-    /* Pictures sit in their cell; a row with one gets taller. */
-    function photos(rr, c0, e) {
-      ((!blank && e.photos) || []).forEach(function (d, i) {
-        var m = /^data:image\/(png|jpe?g);base64,/.exec(d || '');
-        if (!m) return;
-        var id = wb.addImage({ base64: d, extension: m[1] === 'png' ? 'png' : 'jpeg' });
-        ws.addImage(id, { tl: { col: c0 - 1 + i + 0.06, row: rr - 1 + 0.06 }, ext: { width: 72, height: 54 }, editAs: 'oneCell' });
-        ws.getRow(rr).height = 46;
-      });
-    }
-    function tail(c0) { return [1, 2, 3].map(function (i) { return { c: c0 + i - 1, v: t('photo') + i, o: { label: true } }; }); }
-    function empty3(c0) { return [0, 1, 2].map(function (i) { return { c: c0 + i, v: '', o: { text: true } }; }); }
-
-    // 定性
-    var qual = r.items.filter(function (it) { return it.kind === 'qual'; });
-    if (qual.length) {
-      bar(row++, t('qualTitle'), { label: true }, 18);
-      line(row++, ['category', 'item', 'tool', 'result', 'note'].map(function (k, i) { return { c: i + 1, v: t(k), o: { label: true } }; }).concat(tail(6)));
-      qual.forEach(function (it) {
-        var q = r.qual[it.seq] || {}, note = [];
-        // the records have no column for the count and the defect codes of a failed item
-        if (!blank && q.result === 'fail') note.push(t('ngCount') + ' ' + (q.ngQty || 0), (q.codes || []).map(function (c) { return (c + 1) + '.' + P(TPL.DEFECT_CODES[c]); }).join('、'));
-        if (!blank && q.note) note.push(q.note);
-        line(row, [it.group, it.name, it.method, blank ? '' : wordOf(q.result, lang), note.filter(Boolean).join('；')].map(function (v, i) { return { c: i + 1, v: v, o: { text: true } }; }).concat(empty3(6)));
-        photos(row, 6, q); row++;
-      });
-      row++;
-    }
-
-    // 定量
-    var quant = r.items.filter(function (it) { return it.kind === 'quant'; });
-    quant = FORM.byBubble(quant);   // in the order of the paper form above (2026-12-18)
-    if (quant.length) {
-      bar(row++, t('quantTitle'), { label: true }, 18);
-      var heads = ['category', 'item', 'tool', 'stdRange'].map(t);
-      for (var s = 0; s < nS; s++) heads.push(t('value') + (s + 1));
-      heads.push(t('result'), t('note'));
-      line(row++, heads.map(function (h, i) { return { c: i + 1, v: h, o: { label: true } }; }).concat(tail(7 + nS)));
-      quant.forEach(function (it) {
-        var m = r.quant[it.seq] || { values: [] }, fmt = '0.' + new Array(Math.max(3, it.decimals || 0) + 1).join('0');
-        var cells = [it.group, it.name, it.method, specText(it)].map(function (v, i) { return { c: i + 1, v: v, o: { text: true } }; });
-        for (var i = 0; i < nS; i++) cells.push({ c: 5 + i, v: i >= m.values.length ? '—' : blank || m.values[i] == null ? '' : m.values[i], o: { numFmt: fmt } });
-        cells.push({ c: 5 + nS, v: blank ? '' : wordOf(RPT.itemResult(r, it), lang), o: { text: true } }, { c: 6 + nS, v: blank ? '' : (m.note || ''), o: { text: true } });
-        line(row, cells.concat(empty3(7 + nS)));
-        photos(row, 7 + nS, m); row++;
-      });
-    }
-
-    // Last sheet: what the form does not have
-    var wx = wb.addWorksheet(t('extraSheet')); wx.columns = [{ width: 24 }, { width: 70 }];
-    var xs = TPL.beside(r).extra.map(function (k) { var c = TPL.cell(r.process, k); return [P(c.l), blank ? '' : cellValue(r, c, lang).v]; });
-    xs.push([t('standard'), r.standardSource || r.part || '']);
-    if (!blank && r.mhr && r.mhr.woClass) xs.push([t('woClass'), [r.mhr.woClassDesc, r.mhr.woClass].filter(Boolean).join(' ')]);
-    if (!blank) {
-      if (r.sampling.plan) xs.push([t('lotSize'), r.sampling.plan.lotSize], ['CR Ac / Re', r.sampling.plan.classes.CR ? r.sampling.plan.classes.CR.ac + ' / ' + r.sampling.plan.classes.CR.re : ''], ['CR ' + t('defects'), (r.defects || {}).CR || 0]);
-      if (r.decision) xs.push([t('autoJudge'), t(r.decision)]);
-      xs.push([t('status'), t(r.status === 'submitted' ? 'submitted' : 'draft')], [t('revision'), r.revision],
-        [t('printedAt'), opts.exportedAt || RPT.localTime().slice(0, 16)]);
-      if (opts.hash) xs.push([t('hash'), 'SHA-256 ' + opts.hash]);
-    }
-    xs.forEach(function (x, i) { putCell(wx, i + 1, 1, x[0], { label: true, text: true }); putCell(wx, i + 1, 2, x[1], { text: typeof x[1] !== 'number' }); });
-    // the items of the standard the paper has no box for, with their verdict (2026-12-18)
-    var loose = r.items.filter(function (it) { return it.kind === 'qual' && !FORM.holds(r, it); }), xr = xs.length + 2;
-    if (loose.length) {
-      putCell(wx, xr, 1, t('noSlotItems'), { label: true, text: true, grey: true }); wx.mergeCells(xr, 1, xr, 2); xr++;
-      loose.forEach(function (it) {
-        var q = r.qual[it.seq] || {}, v = [];
-        if (!blank) {
-          v.push(wordOf(q.result, lang));
-          if (q.result === 'fail') v.push(t('ngCount') + ' ' + (q.ngQty || 0), (q.codes || []).map(function (c) { return (c + 1) + '.' + P(TPL.DEFECT_CODES[c]); }).join('、'));
-          if (q.note) v.push(q.note);
-        }
-        putCell(wx, xr, 1, [it.group, it.name].filter(Boolean).join('　'), { label: true, text: true }); putCell(wx, xr++, 2, v.filter(Boolean).join('；'), { text: true });
-      });
-    }
-
-    // Audit sheet: only for a system administrator, the caller hands over the log
-    if (opts.audit && !blank && opts.audit.length) {
-      var wa = wb.addWorksheet(t('audit'));
-      wa.columns = [{ width: 20 }, { width: 14 }, { width: 8 }, { width: 28 }, { width: 18 }, { width: 18 }, { width: 30 }];
-      [t('auditTime'), t('user'), t('revision'), t('auditField'), t('auditOld'), t('auditNew'), t('auditReason')].forEach(function (h, k) { putCell(wa, 1, k + 1, h, { label: true }); });
-      opts.audit.forEach(function (a, k) {
-        putCell(wa, k + 2, 1, RPT.localTime(a.at), { text: true });
-        putCell(wa, k + 2, 2, a.user, { text: true }); putCell(wa, k + 2, 3, a.rev);
-        putCell(wa, k + 2, 4, a.path, { text: true });
-        putCell(wa, k + 2, 5, typeof a.old === 'object' ? JSON.stringify(a.old) : a.old);
-        putCell(wa, k + 2, 6, typeof a.val === 'object' ? JSON.stringify(a.val) : a.val);
-        putCell(wa, k + 2, 7, a.reason, { text: true });
-      });
     }
     return wb;
   }

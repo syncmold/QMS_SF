@@ -293,18 +293,13 @@ async function testFQC(page) {
   ok(s2.a && s2.a.reason === '客戶要求補入庫單號' && s2.a.val === 'IN-0001', 'audit has reason for amended field');
   ok(await page.evaluate(() => QcApp.state.r.audit.length > 50 && document.querySelector('#secAudit').hidden && !document.querySelector('#audit').textContent), 'audit log kept, not on the form');
 
-  // export submitted in each language -> alignment + audit sheet
+  // export submitted in each language -> alignment, one sheet
   for (const l of LANGS) {
     await setLang(page, l);
     const e = await readExport(page, '#btnExport');
     alignCheck(e.wb, 'FQC ' + l);
-    const au = await page.evaluate((lang) => {
-      const names = (o) => QcExport.build(ExcelJS, QcApp.state.r, Object.assign({ lang }, o)).worksheets.map((w) => w.name + '|' + w.rowCount);
-      return { title: QcI18n.t('audit', lang), n: QcApp.state.r.audit.length, plain: names({}), admin: names({ audit: QcApp.state.r.audit }), time: QcReport.localTime(new Date(2026, 0, 2, 3, 4, 5).toISOString()) };
-    }, l);
-    ok(!e.wb.worksheets.some((w) => w.name === au.title) && !au.plain.some((x) => x.startsWith(au.title + '|')), l + ' no audit sheet without the right to it');
-    ok(au.time === '2026-01-02 03:04:05', 'logged times are local: ' + au.time);
-    ok(au.admin.includes(au.title + '|' + (au.n + 1)), l + ' audit sheet for an administrator');
+    ok(e.wb.worksheets.length === 1, l + ' the paper form and nothing else: ' + e.wb.worksheets.map((w) => w.name));
+    const at = await page.evaluate(() => QcReport.localTime(new Date(2026, 0, 2, 3, 4, 5).toISOString())); ok(at === '2026-01-02 03:04:05', 'logged times are local: ' + at);
     ok(e.name.endsWith('_r' + s2.rev + '.xlsx'), 'file name has revision: ' + e.name);
   }
   await setLang(page, 'tw');
@@ -369,19 +364,17 @@ async function testIQC(page) {
   });
   ok(loose.want.length > 0 && loose.shown && loose.more.join() === loose.want.join(), 'IQC 補充欄位 lists the items with no box: ' + loose.more + ' / ' + loose.want);
   ok(!loose.qual.some((x) => loose.want.includes(x)), 'IQC 定性 does not repeat them');
-  { const ws = e.wb.worksheets[e.wb.worksheets.length - 1], vals = []; ws.eachRow((row) => vals.push(String(row.getCell(1).value || '') + '=' + String(row.getCell(2).value || '')));
-    const names = await page.evaluate((w) => w.map((s) => QcApp.state.r.items.find((it) => String(it.seq) === s).name), loose.want);
-    ok(names.every((n) => vals.some((v) => v.split('=')[0].includes(n) && /Pass|合格|OK/.test(v.split('=')[1]))), 'last sheet lists them with a verdict: ' + vals.slice(-3)); }
-  // the detail page of the export follows it
+  ok(e.wb.worksheets.length === 1, 'IQC export is the paper form only: ' + e.wb.worksheets.map((w) => w.name));
+  // the balloon numbers run 1, 2, 3 on the exported form
   const detail = await page.evaluate(async () => {
     const q = (seq, name) => ({ seq, kind: 'quant', name, group: '尺寸檢驗', unit: 'mm', nominal: 1, usl: 2, lsl: 0 });
     const r = Object.assign(QcReport.newReport('IQC'), { items: [q(1, '12.'), q(2, '4.'), q(3, '孔徑'), q(4, '1.')] });
     r.quant = {}; r.items.forEach((it) => (r.quant[it.seq] = { values: ['', '', ''] }));
-    const ws = QcExport.build(ExcelJS, r, { lang: 'tw' }).worksheets[1], out = [];
-    ws.eachRow((row) => { const v = row.getCell(2).value; if (['12.', '4.', '孔徑', '1.'].includes(v)) out.push(v); });
-    return { paper: out.join(' ') };
+    const ws = QcExport.build(ExcelJS, r, { lang: 'tw' }).worksheets[0], left = [], right = [];
+    ws.eachRow((row) => row.eachCell((c) => { const m = c.master === c && /^(12\.|4\.|孔徑|1\.) +1±1mm$/.exec(c.value); if (m) (c.col === 1 ? left : right).push(m[1]); }));
+    return { paper: left.concat(right).join(' ') };
   });
-  ok(detail.paper === '1. 4. 孔徑 12.', 'paper detail page balloon order: ' + detail.paper);
+  ok(detail.paper === '1. 4. 孔徑 12.', 'exported form balloon order: ' + detail.paper);
   await page.click('#btnSubmit'); await page.waitForFunction(() => QcApp.state.r.hash);
   ok(true, 'IQC submitted');
 }
@@ -463,6 +456,38 @@ async function testPaper(page) {
       const two = await page.evaluate(() => { const row = QcForm.rows(QcApp.state.r).filter((x) => x.some((c) => (c.refs || []).indexOf('partNo') >= 0))[0]; return row.map((c) => c.t === 'lab' ? c.l.tw + (c.req ? '*' : '') : c.refs.join('+')).join(); });
       ok(two === '客戶名稱,customer,品名,desc,料號*,partNo,工單號碼' + (p === 'FQC' ? '*' : '') + ',wo', p + ' name and part number apart: ' + two);
     }
+  }
+}
+
+/* PDF and Ctrl+P: a short report is one page, as on paper; a long one is not cut inside a cell or right under a heading. */
+async function testPages(page) {
+  console.log('• pages: one page where it fits, no cut cell, no heading left behind');
+  for (const p of PROCS) {
+    await tab(page, p);
+    const bad = await page.evaluate(() => {
+      const out = [], keep = QcApp.state.r, H = Math.floor((297 - 16) * 96 / 25.4), W = Math.floor((210 - 16) * 96 / 25.4), box = document.querySelector('#printSheet');
+      const item = (seq, kind) => (kind === 'qual' ? { seq, kind, name: '外觀 ' + seq, group: '外觀檢驗' } : { seq, kind, name: ['GAP', '尺寸', '推力'][seq % 3], group: seq % 3 === 2 ? '功能檢驗' : '尺寸檢驗', unit: seq % 3 === 2 ? 'kgf' : 'mm', nominal: 1, usl: 2, lsl: 0 });
+      let one = 0, more = 0;
+      for (let n = 0; n <= 320; n += n < 160 ? 4 : 16) {
+        const r = QcReport.newReport(keep.process); r.items = []; r.quant = {}; r.qual = {};
+        for (let k = 1; k <= n; k++) { const it = item(k, k % 4 === 0 ? 'qual' : 'quant'); r.items.push(it); if (it.kind === 'qual') r.qual[k] = { result: 'pass', codes: [] }; else r.quant[k] = { values: ['1', '1', '1'] }; }
+        QcApp.state.r = r; QcApp.printSheet();
+        box.style.cssText = 'display:block;position:absolute;left:0;top:0;width:' + W + 'px';
+        const tb = box.firstChild, rows = [...tb.rows], top = tb.getBoundingClientRect().top, y = rows.map((t) => t.getBoundingClientRect().top - top).concat(tb.getBoundingClientRect().height);
+        const cuts = rows.map((t, i) => (t.classList.contains('newpage') ? i : 0)).filter(Boolean), at = [0, ...cuts, rows.length];
+        if (cuts.length) more++; else one++;
+        for (let i = 1; i < at.length; i++) if (y[at[i]] - y[at[i - 1]] > H + 1) out.push(n + ' items: page ' + i + ' too long');
+        cuts.forEach((c) => {
+          const td = []; rows.forEach((t, i) => [...t.cells].forEach((d) => { if (i < c && i + d.rowSpan >= c) td.push([d, i + d.rowSpan]); }));
+          if (td.every((x) => x[0].hasAttribute('data-head'))) out.push(n + ' items: heading left behind: ' + td.map((x) => x[0].textContent).join());
+          td.filter((x) => x[1] > c && x[0].textContent).forEach((x) => { const g = document.createRange(); g.selectNodeContents(x[0]); const b = g.getBoundingClientRect(); if (b.top - top < y[c] - 1 && b.bottom - top > y[c] + 1) out.push(n + ' items: cut through ' + x[0].textContent); });
+        });
+        box.style.cssText = '';
+      }
+      QcApp.state.r = keep; box.innerHTML = '';
+      return { out, one, more };
+    });
+    ok(!bad.out.length && bad.one > 0 && bad.more > 0, p + ' ' + bad.one + ' on one page, ' + bad.more + ' on more; ' + bad.out.length + ': ' + bad.out.slice(0, 4).join(' ; '));
   }
 }
 
@@ -645,6 +670,7 @@ async function testFixedCells(page) {
     await testIQC(page);
     await testOthers(page);
     await testPaper(page);
+    await testPages(page);
     await testFields(page);
     await testRetest(page);
     await testFixedCells(page);

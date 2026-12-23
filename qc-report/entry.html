@@ -139,15 +139,14 @@
   .toast.on { opacity: .95; }
   fieldset[disabled] { opacity: .85; }
   fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
-  /* PDF = sheets 1 and 2 of the Excel export, see printSheet() */
+  /* PDF = the paper form, the one sheet of the Excel export, see printSheet() */
   @page { size: A4 portrait; margin: 8mm; }
-  @page detail { size: A4 landscape; margin: 8mm; }
   @media print {
     body > *:not(#printSheet) { display: none !important; }
     body { padding: 0; background: #fff; }
     #printSheet { display: block; }
-    #printSheet table.detail { page: detail; break-before: page; }
     #printSheet tr { break-inside: avoid; }
+    #printSheet tr.newpage { break-before: page; }
   }
   @media (max-width: 720px) { .grid { grid-template-columns: minmax(0, 1fr); } progress { width: 100px; } }
 </style>
@@ -155,10 +154,9 @@
   /* The same sheet is printed (#printSheet) and drawn into the exported PDF (#pdfSheet, in an off-screen frame, see stage()). */
   :is(#printSheet, #pdfSheet) { -webkit-print-color-adjust: exact; print-color-adjust: exact; font-size: 8.5px; line-height: 1.3; color: #000; background: #fff; }
   :is(#printSheet, #pdfSheet) table { table-layout: fixed; border-collapse: collapse; }
-  :is(#printSheet, #pdfSheet) table.paper td { height: 20px; }
-  :is(#printSheet, #pdfSheet) td { border: 1px solid #777; padding: 2px 3px; overflow-wrap: anywhere; vertical-align: middle; height: 15px; white-space: pre-line; }
+  :is(#printSheet, #pdfSheet) td { border: 1px solid #777; padding: 2px 3px; overflow-wrap: anywhere; vertical-align: middle; height: 20px; white-space: pre-line; }
   :is(#printSheet, #pdfSheet) tr.gap td { border: 0; }
-  :is(#printSheet, #pdfSheet) img { width: 100%; max-height: 40px; object-fit: contain; display: block; }
+  :is(#printSheet, #pdfSheet) table.tight td { height: 15px; padding: 1px 3px; }
 </style>
 </head>
 <body>
@@ -977,15 +975,13 @@
   }
 
   /* ---------- export ---------- */
-  function exportXlsx() { writeXlsx(state.r, null); }
+  function exportXlsx() { writeXlsx(state.r); }
   /* From the history page: the report being filled in stays as it is. */
   /* kind: 'pdf' or Excel (default). */
   function exportRecord(key, packed, kind, signs) {
     var r = RPT.unpack(packed); if (r.status === 'amending') r.status = 'submitted';
     applySigns(r, signs);
-    if (kind === 'pdf') return writePdf(r);
-    return Promise.resolve(canAudit() ? HOST.audit(key).catch(function (e) { console.error(e); alert(t('auditFailed')); return []; }).then(function (log) { return fullLog(log, r); }) : null)
-      .then(function (log) { return writeXlsx(r, log); });
+    return kind === 'pdf' ? writePdf(r) : writeXlsx(r);
   }
   function fileName(r, ext) { return r.process + '_' + (r.header.partNo || r.part || 'report').replace(/[\\/:*?"<>|]/g, '') + '_r' + r.revision + '.' + ext; }
   function download(name, buf, type) {
@@ -994,40 +990,61 @@
     a.download = name; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
     window.__lastExport = { name: name, buf: buf };
   }
-  function writeXlsx(r, log) {
-    var wb = EXP.build(ExcelJS, r, { lang: state.lang, hash: r.hash, audit: log });
+  function writeXlsx(r) {
+    var wb = EXP.build(ExcelJS, r, { lang: state.lang });
     return wb.xlsx.writeBuffer().then(function (buf) { download(fileName(r, 'xlsx'), buf, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'); });
   }
 
   /* PDF = pictures of the printed sheet (2026-12-18: download a file, no print dialog).
-     Each table is drawn at the printed page width, cut into pages between rows, one JPEG per A4 page. */
-  var PX_MM = 96 / 25.4;
+     The table is drawn at the printed page width and cut into pages, one JPEG per A4 page. */
+  var PX_MM = 96 / 25.4, PAGE_W = Math.floor((210 - 16) * PX_MM), PAGE_H = Math.floor((297 - 16) * PX_MM);
   function writePdf(r) {
     return stage().then(function (st) {
-      var tmp = el('div'); drawSheet(r, tmp); st.box.innerHTML = tmp.innerHTML;
-      var tables = [].slice.call(st.box.children), pages = [];
-      return tables.reduce(function (p, tb) { return p.then(function () { return pagesOf(st, tb).then(function (x) { pages = pages.concat(x); }); }); }, Promise.resolve())
-        .then(function () { st.box.replaceChildren(); download(fileName(r, 'pdf'), QcPdf.build(pages), 'application/pdf'); },
+      st.box.style.width = PAGE_W + 'px'; st.box.replaceChildren(drawSheet(r));
+      return pagesOf(st, st.box.firstChild).then(function (pages) { st.box.replaceChildren(); download(fileName(r, 'pdf'), QcPdf.build(pages), 'application/pdf'); },
               function (e) { st.box.replaceChildren(); throw e; });
     });
   }
+  /* The rows that start a new page. The paper form is one page: a report a little too long for it gets lower rows.
+     Where it does run on, a page ends between two parts of the form: not inside a cell that spans rows, not under a heading. */
+  function pageRows(tb) {
+    tb.className = '';
+    if (tb.getBoundingClientRect().height > PAGE_H) { tb.className = 'tight'; if (tb.getBoundingClientRect().height > PAGE_H) tb.className = ''; }
+    var top = tb.getBoundingClientRect().top, rows = [].slice.call(tb.rows), out = [], from = 0, start = 0;
+    var y = rows.map(function (tr) { return tr.getBoundingClientRect().top - top; }).concat(tb.getBoundingClientRect().height);
+    var cells = []; rows.forEach(function (tr, i) { [].forEach.call(tr.cells, function (td) { cells.push({ td: td, a: i, b: i + td.rowSpan, head: td.hasAttribute('data-head') }); }); });
+    // 0 between two parts; 1 inside a tall cell, beside its text; 2 through the text or right under a heading
+    function cost(i) {
+      var last = cells.filter(function (c) { return c.a < i && c.b >= i; });
+      if (last.every(function (c) { return c.head; })) return 2;
+      return last.reduce(function (n, c) {
+        if (c.b === i) return n;
+        var g = tb.ownerDocument.createRange(); g.selectNodeContents(c.td); var t = g.getBoundingClientRect();
+        return Math.max(n, t.height && t.top - top < y[i] + 2 && t.bottom - top > y[i] - 2 ? 2 : 1);
+      }, 0);
+    }
+    while (y[rows.length] - from > PAGE_H) {
+      var best = 0, low = 9, i;
+      for (i = start + 1; i < rows.length && y[i] - from <= PAGE_H; i++) {
+        var c = cost(i); if (c === 0 && y[i] - from < PAGE_H / 2) c = 1.5;   // rather inside a long part than half a page empty
+        if (c <= low) { low = c; best = i; }
+      }
+      if (!best) best = start + 1;   // one row taller than a page
+      if (best >= rows.length) break;
+      out.push(best); start = best; from = y[best];
+    }
+    return out;
+  }
   function pagesOf(st, tb) {
-    var landscape = !tb.classList.contains('paper'), wide = (landscape ? 297 : 210) - 16, high = (landscape ? 210 : 297) - 16;
-    var W = Math.floor(wide * PX_MM), H = Math.floor(high * PX_MM), S = 2;
-    st.box.style.width = W + 'px'; st.box.replaceChildren(tb);
-    var top = tb.getBoundingClientRect().top, cuts = [0], from = 0;
-    [].forEach.call(tb.rows, function (tr) {   // a page ends before the row that would not fit
-      var b = tr.getBoundingClientRect(), y0 = b.top - top, y1 = b.bottom - top;
-      if (y1 - from > H && y0 > from) { cuts.push(y0); from = y0; }
-    });
-    var end = Math.ceil(tb.getBoundingClientRect().height); cuts.push(end);
-    return st.win.html2canvas(st.box, { scale: S, backgroundColor: '#ffffff', logging: false, width: W, height: end, windowWidth: W }).then(function (cv) {
+    var S = 2, top = tb.getBoundingClientRect().top, starts = pageRows(tb), end = Math.ceil(tb.getBoundingClientRect().height);
+    var cuts = [0].concat(starts.map(function (i) { return tb.rows[i].getBoundingClientRect().top - top; }), end);
+    return st.win.html2canvas(st.box, { scale: S, backgroundColor: '#ffffff', logging: false, width: PAGE_W, height: end, windowWidth: PAGE_W }).then(function (cv) {
       var out = [];
       for (var i = 0; i + 1 < cuts.length; i++) {
         var y = Math.round(cuts[i] * S), h = Math.min(cv.height, Math.round(cuts[i + 1] * S)) - y; if (h <= 0) continue;
         var pg = document.createElement('canvas'); pg.width = cv.width; pg.height = h;
         var g = pg.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, pg.width, h); g.drawImage(cv, 0, y, cv.width, h, 0, 0, cv.width, h);
-        out.push({ jpeg: QcPdf.jpegOf(pg.toDataURL('image/jpeg', 0.92)), w: pg.width, h: h, landscape: landscape, scale: 72 / 96 / S });
+        out.push({ jpeg: QcPdf.jpegOf(pg.toDataURL('image/jpeg', 0.92)), w: pg.width, h: h, landscape: false, scale: 72 / 96 / S });
       }
       return out;
     });
@@ -1053,37 +1070,36 @@
     }));
   }
 
-  /* Ctrl+P on a submitted report prints the same sheet as the PDF. */
+  /* Ctrl+P on a submitted report prints the same sheet as the PDF, with the same pages. */
   function printSheet() {
     var box = $('#printSheet'); box.innerHTML = '';
     if (!state.r || (HOST && !locked())) return;   // a report that is not submitted yet is not printed
-    drawSheet(state.r, box);
+    var tb = drawSheet(state.r); box.appendChild(tb);
+    box.style.cssText = 'display:block;position:absolute;left:-9999px;top:0;width:' + PAGE_W + 'px';   // hidden on the page: shown for the measuring only
+    pageRows(tb).forEach(function (i) { tb.rows[i].className += ' newpage'; });
+    box.style.cssText = '';
   }
   /* The sheet is drawn from the Excel workbook itself, so the two cannot differ. */
-  function drawSheet(r, box) {
-    var wb = EXP.build(ExcelJS, r, { lang: state.lang, hash: r.hash });
-    [0, 1].forEach(function (k) {   // the form, then the list of items; 補充欄位 stays in the Excel file
-      var ws = wb.worksheets[k], cols = ws.columns, sum = cols.reduce(function (a, c) { return a + c.width; }, 0), pics = {};
-      ws.getImages().forEach(function (im) { pics[(Math.floor(im.range.tl.nativeRow) + 1) + '.' + (Math.floor(im.range.tl.nativeCol) + 1)] = wb.getImage(Number(im.imageId)).base64; });
-      var tb = el('table', { style: 'width:99.7%', class: k ? 'detail' : 'paper' }, [el('colgroup', {}, cols.map(function (c) { return el('col', { style: 'width:' + (c.width / sum * 100).toFixed(2) + '%' }); }))]);
-      for (var i = 1; i <= ws.rowCount; i++) {
-        var tr = el('tr'), any = false;
-        for (var j = 1; j <= cols.length; j++) {
-          var c = ws.getCell(i, j), span = 1, down = 1, font = c.font || {}, fill = c.fill && c.fill.fgColor, v = c.value, al = c.alignment || {}, fmt = /^0\.(0+)$/.exec(c.numFmt || '');
-          if (c.isMerged && c.master.address !== c.address) continue;
-          while (j + span <= cols.length && ws.getCell(i, j + span).isMerged && ws.getCell(i, j + span).master.address === c.address) span++;
-          while (i + down <= ws.rowCount && ws.getCell(i + down, j).isMerged && ws.getCell(i + down, j).master.address === c.address) down++;
-          var box4 = c.border && c.border.top; if (box4) any = true;
-          if (typeof v === 'number' && fmt) v = v.toFixed(fmt[1].length);
-          var td = el('td', { colspan: span > 1 ? span : null, rowspan: down > 1 ? down : null, style: (box4 ? '' : 'border:0;') + (fill ? 'background:#' + fill.argb.slice(2) + ';' : '') + 'text-align:' + (al.horizontal || 'left') + (font.bold ? ';font-weight:700' : '') + (font.size > 11 ? ';font-size:' + (font.size > 14 ? 14 : 11) + 'px' : ''), text: v == null ? '' : String(v) });
-          if (pics[i + '.' + j]) td.appendChild(el('img', { src: pics[i + '.' + j], alt: '' }));
-          tr.appendChild(td);
-        }
-        if (!any) tr.className = 'gap';
-        tb.appendChild(tr);
+  function drawSheet(r) {
+    var ws = EXP.build(ExcelJS, r, { lang: state.lang }).worksheets[0], cols = ws.columns, sum = cols.reduce(function (a, c) { return a + c.width; }, 0);
+    var tb = el('table', { style: 'width:99.7%' }, [el('colgroup', {}, cols.map(function (c) { return el('col', { style: 'width:' + (c.width / sum * 100).toFixed(2) + '%' }); }))]);
+    for (var i = 1; i <= ws.rowCount; i++) {
+      var tr = el('tr'), any = false;
+      for (var j = 1; j <= cols.length; j++) {
+        var c = ws.getCell(i, j), span = 1, down = 1, font = c.font || {}, fill = c.fill && c.fill.fgColor, v = c.value, al = c.alignment || {}, fmt = /^0\.(0+)$/.exec(c.numFmt || '');
+        if (c.isMerged && c.master.address !== c.address) continue;
+        while (j + span <= cols.length && ws.getCell(i, j + span).isMerged && ws.getCell(i, j + span).master.address === c.address) span++;
+        while (i + down <= ws.rowCount && ws.getCell(i + down, j).isMerged && ws.getCell(i + down, j).master.address === c.address) down++;
+        var box4 = c.border && c.border.top; if (box4) any = true;
+        if (typeof v === 'number' && fmt) v = v.toFixed(fmt[1].length);
+        var td = el('td', { colspan: span > 1 ? span : null, rowspan: down > 1 ? down : null, style: (box4 ? '' : 'border:0;') + (fill ? 'background:#' + fill.argb.slice(2) + ';' : '') + 'text-align:' + (al.horizontal || 'left') + (font.bold ? ';font-weight:700' : '') + (font.size > 11 ? ';font-size:' + (font.size > 14 ? 14 : 11) + 'px' : ''), text: v == null ? '' : String(v) });
+        if (fill || font.bold || i <= 2) td.setAttribute('data-head', '');   // a page does not end right under these
+        tr.appendChild(td);
       }
-      box.appendChild(tb);
-    });
+      if (!any) tr.className = 'gap';
+      tb.appendChild(tr);
+    }
+    return tb;
   }
 
   /* ---------- called by the QMS page ---------- */
