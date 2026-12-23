@@ -187,12 +187,12 @@ async function open(browser, form, supplier) {
         await btn('匯出').click();
         const [dl] = await Promise.all([page.waitForEvent('download'), menu.locator('button', { hasText: 'Excel' }).click()]), wb = new (require(path.join(ROOT, 'qc-report/vendor/exceljs.min.js')).Workbook)();
         await wb.xlsx.load(fs.readFileSync(await dl.path())); let txt = ''; wb.worksheets[0].eachRow((r) => r.eachCell((c) => { txt += c.value + '|'; }));
-        ok(/^FQC_PN-SENT_r0\.xlsx$/.test(dl.suggestedFilename()) && /PN-SENT/.test(txt), '匯出的是那一張 ' + dl.suggestedFilename());
+        ok(/^FQC_PN-SENT_r0\.xlsx$/.test(dl.suggestedFilename()) && /PN-SENT/.test(txt) && wb.worksheets.length === 1, '匯出的是那一張，只有紙本表單 ' + dl.suggestedFilename());
         ok(await page.isVisible('#tab-hist') && (await fr().evaluate(() => QcApp.state.r.header.partNo)) === 'PN-DRAFT', '匯出不離開查詢，也不動到填一半的那張');
         await btn('匯出').click();
         const [pd] = await Promise.all([page.waitForEvent('download', { timeout: 30000 }), menu.locator('button', { hasText: 'PDF' }).click()]), pdf = fs.readFileSync(await pd.path());
         const pdfPages = (pdf.toString('latin1').match(/\/Type \/Page\b/g) || []).length;
-        ok(/^FQC_PN-SENT_r0\.pdf$/.test(pd.suggestedFilename()) && pdf.slice(0, 5).toString() === '%PDF-' && /%%EOF\s*$/.test(pdf.toString('latin1')) && pdfPages >= 2, 'PDF 直接下載 ' + pd.suggestedFilename() + '，' + pdfPages + ' 頁');
+        ok(/^FQC_PN-SENT_r0\.pdf$/.test(pd.suggestedFilename()) && pdf.slice(0, 5).toString() === '%PDF-' && /%%EOF\s*$/.test(pdf.toString('latin1')) && pdfPages === 1, 'PDF 直接下載 ' + pd.suggestedFilename() + '，' + pdfPages + ' 頁');
         if (SHOTS) fs.writeFileSync(path.join(SHOTS, 'export.pdf'), pdf);
         ok(await page.isVisible('#tab-hist') && (await fr().evaluate(() => QcApp.state.r.header.partNo)) === 'PN-DRAFT' && (await page.evaluate(() => [...document.querySelectorAll('iframe[title="pdf"]')].map((f) => f.contentDocument.getElementById('pdfSheet').children.length).join())) === '0', 'PDF 不離開查詢、不動到填一半的那張，畫外的版面清掉');
         await btn('編輯').click(); await page.waitForTimeout(300);
