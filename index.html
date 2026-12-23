@@ -14921,7 +14921,7 @@ window.QSF_HOST = {
   process: () => SF_REPORT[currentProcess] || 'IQC',
   ready: () => { SF.ready = true; SF.proc = currentProcess; SF.queue.splice(0).forEach(fn => fn(SF.frame.contentWindow.QcApp)); },
   onLink: link => { if (sfActive()) { MHR_BRIDGE.link = link; mhrBridgeRender(); } },
-  // 稽核紀錄只給權限「⚫ 全部」的人看和匯出（供應商帳號不算；和「設定」的系統管理員名單無關）
+  // 稽核紀錄只給權限「⚫ 全部」的人看（供應商帳號不算；和「設定」的系統管理員名單無關）
   canAudit: () => getCurrentUserRole() === 'admin' && !(getSession() || {}).isSupplier,
   // 紀錄在 qms_sf_audit：報告存檔時由資料庫觸發器搬過去（sql/QMS_SF_02_audit.sql），讀取權限也由資料庫把關
   audit: async key => (await sbFetchAllRows(SUPABASE_URL + '/rest/v1/qms_sf_audit?select=id,entry&local_key=eq.' + encodeURIComponent(key) + '&order=id.asc', { key: r => String(r.id) })).map(r => r.entry),
