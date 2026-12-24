@@ -143,6 +143,15 @@ async function sysAdmin(browser) {
   const dwg = async (s) => { await f.evaluate((s) => { const e = document.getElementById('impSite'); e.disabled = false; e.value = s; e.dispatchEvent(new Event('change')); }, s); await f.waitForFunction(() => !QcStdImport.state().busy); return f.evaluate(() => { const d = QcStdImport.state().docs.find((x) => x.file === 'nine-dwg.pdf'); return d.state + ' ' + (d.by || ''); }); };
   let g = await dwg('GT'); ok(g === 'skip nine.pdf', '存到觀音的 SIP 讓觀音的圖紙略過 ' + g); g = await dwg('SF'); ok(g === 'ok ', '存到觀音的 SIP 不會讓蘇州的圖紙略過 ' + g);
   await f.evaluate(() => { const D = QcStdImport.state().docs; D.splice(D.findIndex((x) => x.file === 'nine-dwg.pdf'), 1); });
+  // 讀取途中不能換廠區：不然查的是前一個廠，提示卻掛在後一個廠。真的用鍵盤和滑鼠選，查標準先卡住
+  for (const how of ['鍵盤', '滑鼠']) {
+    await f.selectOption('#impSite', 'GT'); await f.waitForFunction(() => !QcStdImport.state().busy); await putDoc(f, 'busy.pdf'); const before = await f.inputValue('#impSite');
+    await f.evaluate(() => { const D = QcStdImport.state().docs, H = parent.QSF_HOST, was = H.sfStd; D.splice(0, D.length - 1); let go; const gate = new Promise((r) => { go = r; }); H.sfStd = function () { const a = arguments, me = this; return gate.then(() => was.apply(me, a)); }; window.openGate = () => { H.sfStd = was; go(); }; });
+    const pick = async () => { if (how === '鍵盤') { await f.locator('#impSite').focus({ timeout: 1000 }); await p.keyboard.press('ArrowUp'); } else { await f.locator('#impSite').click({ timeout: 1000, force: true }); await p.keyboard.press('ArrowUp'); await p.keyboard.press('Enter'); } await p.waitForTimeout(80); };
+    await pick(); const one = await f.inputValue('#impSite'), busy = await f.evaluate(() => QcStdImport.state().busy), off = await f.locator('#impSite').isDisabled(); await p.keyboard.press('ArrowUp'); await p.keyboard.press('ArrowDown'); await p.keyboard.press('ArrowDown'); await p.waitForTimeout(80); const two = await f.inputValue('#impSite');
+    await f.evaluate(() => openGate()); await f.waitForFunction(() => !QcStdImport.state().busy); const end = await f.inputValue('#impSite'), hint = await f.evaluate(() => QcStdImport.state().docs[0].doc.warnings.map((w) => w.page).join());
+    ok(busy && one !== before && off && two === one && end === one && hint === (one === 'SF' ? 'SF.pdf' : ''), how + '換廠區，讀取途中不能再換，提示是選的那個廠的 ' + [before, one, busy, off, two, end, hint]); await f.evaluate(() => { QcStdImport.state().docs.length = 0; });
+  }
   await f.evaluate(() => document.getElementById('impClose').click()); await f.evaluate(() => document.getElementById('btnStd').click()); await f.waitForFunction(() => document.body.classList.contains('importing')); ok((await f.inputValue('#impSite')) === 'SH', '下一次匯入回到本廠'); ok(!x.errors.length, '頁面錯誤 ' + x.errors.slice(0, 2)); await x.ctx.close();
 }
 // 只能看檢驗標準的名單：角色照舊是「查詢」，多這一頁，沒有匯入
