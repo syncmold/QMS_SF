@@ -70,11 +70,11 @@
   #impPlan .wide { overflow-x: auto; margin: 6px 0 14px; } #impForm { table-layout: fixed; min-width: 760px; } #impForm td { border: 1px solid #9aa3af; padding: 3px 6px; height: 32px; font-size: 13.5px; line-height: 20px; color: #5b6472; overflow-wrap: break-word; }
   #impForm .f-lab, #impForm .f-head { background: #eef0f3; } #impForm .f-bar { font-weight: 600; } #impForm .f-text { white-space: pre-line; }
   #impForm .ent { display: flex; gap: 6px; align-items: center; } #impForm .ent > :first-child { flex: 1; min-width: 0; } #impForm .pm { flex: none; }
-  #impPlan .it { border: 0; background: none; padding: 0; font: inherit; color: #0a3fd6; font-weight: 600; text-align: left; overflow-wrap: anywhere; } #impPlan .it.need { background: #fff3cd; } #impForm .lim { display: inline-block; max-width: 100%; }   /* a value goes to the next line as a whole */
+  #impPlan .it { border: 0; background: none; padding: 0; font: inherit; color: #0a3fd6; font-weight: 600; text-align: left; overflow-wrap: anywhere; } #impPlan .it.need { background: #fff3cd; } #impForm .lim, #impForm .lim > span { display: inline-block; max-width: 100%; }   /* a value goes to the next line as a whole; one that is too long for that is parted at ~ or ± */
   #impPlan button.it { cursor: pointer; } #impPlan button.it:hover { text-decoration: underline; }
   #impForm .f-lab .it { display: block; color: var(--ink); font-weight: 400; font-size: 12px; line-height: 17px; } #impForm .f-lab .it + .it { margin-top: 5px; } #impForm .pm.all { width: auto; padding: 0 5px; margin-left: 6px; font-size: 12px; }
   @media (max-width: 930px) { #impForm td { padding: 3px 4px; } #impForm .ent { gap: 4px; } #impForm .lim { font-size: 12px; } }   /* the QMS page in a window of 1100: a value still fits beside its － */
-  #impPlan .ppick { scroll-margin: 12px 0; } body.embed #impPlan .ppick { scroll-margin-bottom: 72px; }   /* the QMS page has a bar at the bottom */
+  #impPlan .ppick { scroll-margin: 62px 0 12px; } body.embed #impPlan .ppick { scroll-margin: 12px 0 72px; }   /* the QMS page has a bar at the bottom */
   #impPlan .hint { gap: 2px 14px; }
   #imp .ppick.pop { position: absolute; z-index: 3; width: min(820px, 100%); background: #fff; border: 1px solid #5b6472; border-radius: 6px; box-shadow: 0 8px 28px rgba(15, 23, 42, .25); padding: 4px 12px 12px; }
   /* below the form: field | its items | ＋. The lists share fixed tracks, so number, text and limits stand under each other */
@@ -84,7 +84,7 @@
   #impPlan .pb { min-height: 38px; min-width: 0; } #impPlan .pf > .pm { justify-self: center; margin-top: 6px; }
   #imp .pi { display: grid; grid-template-columns: 26px 64px minmax(0, 1fr) 150px 130px; gap: 0 8px; align-items: start; padding: 6px 8px; font-size: 13px; line-height: 20px; overflow-wrap: anywhere; } #impPlan .pb .pi + .pi { border-top: 1px solid var(--line); }
   #imp .pi[hidden], #imp .pg[hidden] { display: none; } #imp .pl { font-variant-numeric: tabular-nums; } #imp .pw, #imp .pn { color: var(--mute); font-size: 12px; }
-  #imp .pm { width: 24px; height: 24px; line-height: 20px; padding: 0; border: 1px solid var(--input-b); border-radius: 4px; background: #fff; color: var(--ink); font-weight: 700; cursor: pointer; } #imp .pm:hover, #imp .pm[aria-expanded="true"] { border-color: var(--ink); }
+  #imp .pm { width: 24px; height: 24px; line-height: 20px; padding: 0; border: 1px solid var(--input-b); border-radius: 4px; background: #fff; color: var(--ink); font-weight: 700; cursor: pointer; } #imp .pm.need { background: #fff3cd; border-color: #d9a520; } #imp .pm:hover, #imp .pm[aria-expanded="true"] { border-color: var(--ink); }
   #impPlan .ppick { grid-column: 1 / -1; border-top: 1px solid var(--line); padding: 4px 10px 10px; } #imp .plist { max-height: 340px; overflow-y: auto; scrollbar-gutter: stable; border: 1px solid var(--line); border-radius: 4px; margin: 4px 0; } #imp .plist label { cursor: pointer; } #imp .plist label:hover { background: #f6f7f9; }
   #imp .plist input { width: 16px; height: 16px; margin: 2px 0 0 4px; } #imp .pg { background: #eef0f3; font-weight: 600; font-size: 12px; padding: 4px 8px; } #imp .ppick input[type=search] { width: 260px; max-width: 100%; padding: 5px 8px; border: 1px solid var(--input-b); border-radius: 4px; }
   @media (max-width: 1120px) { #impPlan .pf { grid-template-columns: 140px minmax(0, 1fr) 40px; } #imp .pi { grid-template-columns: 26px 56px minmax(0, 1fr) 120px 96px; } }
