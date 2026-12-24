@@ -16,7 +16,7 @@
  */
 (function (root) {
   'use strict';
-  var A = null, docs = [], cur = null, busy = false, site = '', PROCS = ['IQC', 'FAI', 'IPQC', 'FQC', 'OQC'], NATS = ['MP', 'TP', 'OS', 'RW', 'DS'];   // NATS: kinds of work order, see natures() in stdstore.js
+  var A = null, docs = [], cur = null, busy = false, site = '', want = '', PROCS = ['IQC', 'FAI', 'IPQC', 'FQC', 'OQC'], NATS = ['MP', 'TP', 'OS', 'RW', 'DS'];   // NATS: kinds of work order, see natures() in stdstore.js
   var $ = function (s) { return document.querySelector('#imp ' + s); };
   function t(k) { return A.t(k); }
   function el() { return A.el.apply(null, arguments); }
@@ -44,7 +44,7 @@
     var each = function (list, fn) { return list.reduce(function (p, d) { return p.then(function () { return fn(d); }).catch(function (e) { console.error(d.file, e); d.state = 'fail'; d.error = String(e.message || e); }).then(draw); }, Promise.resolve()); };
     return each(docs.filter(function (d) { return d.state === 'wait'; }), look).then(function () {
       return each(docs.filter(function (d) { return d.state === 'drawing'; }), function (d) { return covered(d, /SIP|XLSX/).then(function (by) { if (by && !d.force) { d.state = 'skip'; d.by = by; return; } return readDrawing(d); }); });
-    }).then(function () { return Promise.all(docs.filter(function (d) { return d.state === 'ok' && d.type !== 'XLSX' && !d.noted; }).map(noteSystem)); }).catch(function (e) { console.error(e); }).then(function () { busy = false; if (docs.some(function (d) { return d.state === 'wait' || d.state === 'drawing'; })) return run(); if (!cur) cur = docs.filter(function (d) { return d.doc; })[0] || null; draw(); });
+    }).then(function () { return Promise.all(docs.filter(function (d) { return d.state === 'ok' && d.type !== 'XLSX' && !d.noted; }).map(noteSystem)); }).catch(function (e) { console.error(e); }).then(function () { busy = false; if (want !== site) toWant(); if (docs.some(function (d) { return d.state === 'wait' || d.state === 'drawing' || (d.state === 'ok' && d.type !== 'XLSX' && !d.noted); })) return run(); if (!cur) cur = docs.filter(function (d) { return d.doc; })[0] || null; draw(); });
   }
   function look(d) {
     d.state = 'read'; draw();
@@ -379,7 +379,7 @@
   function partName(d, g, no) { var p = A.parts().filter(function (x) { return up(x.no) === no; })[0]; return (p && p.desc) || (d.type === 'SIP' ? [d.doc.model, d.doc.name, g.name].filter(function (x, i, a) { return x && a.indexOf(x) === i; }).join(' ') : g.name); }
   function saveAll() {
     var ready = docs.filter(function (d) { return d.doc && d.state === 'ok'; }), bad = ready.filter(function (d) { return problems(d).length; });
-    if (!ready.length) return A.toast(t('impNothing'));
+    if (busy) return; if (!ready.length) return A.toast(t('impNothing'));
     if (A.sites && !site) { $('#impSite').focus(); return A.toast(t('impNeedSite')); }
     // what is complete is saved; a file that still misses something stays on the screen
     ready = ready.filter(function (d) { return bad.indexOf(d) < 0; });
@@ -397,21 +397,28 @@
   }
 
   /* ---------- screen ---------- */
-  /* Which plant the files are for. Another plant has other standards on file: what was left out or noted because of them is looked at again. */
-  function setSite(v) {
-    site = v;
+  /* Which plant the files are for. Another plant has other standards on file: what was left out or noted because of them is
+   * looked at again. While files are read (busy) the choice (want) waits: they are compared with the standards of one plant
+   * from beginning to end. Nothing can be saved before both are the same. */
+  function setSite(v) { want = v; if (!busy) { toWant(); if (docs.length) run(); } draw(); }
+  function toWant() {
+    site = want;
     docs.forEach(function (d) {
       if (d.state === 'skip') { d.state = 'drawing'; d.by = ''; }
       if (d.doc && d.state === 'ok' && d.noted) { d.noted = false; d.doc.warnings = d.doc.warnings.filter(function (w) { return w.k !== 'hasSystem'; }); }
     });
-    if (docs.length && !busy) run(); draw();
   }
+  var shownSite = '';
   function drawSite() {
-    var b = $('#impSiteBox'), S = A.sites && A.sites(); b.innerHTML = ''; if (!S) return;
-    var full = function (c) { return [c, S.name(c)].filter(Boolean).join(' '); };
-    b.appendChild(document.createTextNode(t('impSite') + ' '));
-    b.appendChild(S.pick ? el('select', { id: 'impSite', class: site ? '' : 'need', disabled: busy, onchange: function (e) { setSite(e.target.value); } }, (S.own ? [] : ['']).concat(S.list).map(function (c) { return el('option', { value: c, selected: c === site, text: c ? full(c) : '— ' + t('pick') + ' —' }); }))
-      : el('b', { id: 'impSite', tabindex: '-1', text: full(site) || '—' }));
+    var b = $('#impSiteBox'), S = A.sites && A.sites(), full = function (c) { return [c, S.name(c)].filter(Boolean).join(' '); };
+    var list = !S ? [] : S.pick ? (S.own ? [] : ['']).concat(S.list).map(function (c) { return [c, c ? full(c) : '— ' + t('pick') + ' —']; }) : full(site) || '—', now = S ? JSON.stringify([t('impSite'), list]) : '';
+    if (now !== shownSite || !b.firstChild) {   // the list itself stays: the keys go through it, or it is open
+      shownSite = now; b.innerHTML = ''; if (!S) return;
+      b.appendChild(document.createTextNode(t('impSite') + ' '));
+      b.appendChild(S.pick ? el('select', { id: 'impSite', onchange: function (e) { setSite(e.target.value); } }, list.map(function (x) { return el('option', { value: x[0], text: x[1] }); }))
+        : el('b', { id: 'impSite', tabindex: '-1', text: list }));
+    }
+    if (S && S.pick) { var x = $('#impSite'); if (x.value !== want) x.value = want; x.classList.toggle('need', !want); }
   }
   /* Leaving a field draws again. That waits until the mouse is let go, or until the next field has the focus: what is
    * replaced between press and release gets no click, and a list that is open would shut. */
@@ -421,15 +428,58 @@
   function letGo() { pressed = false; if (late) setTimeout(function () { if (late) draw(); }, 0); }
   ['mouseup', 'dragend'].forEach(function (k) { window.addEventListener(k, letGo, true); }); window.addEventListener('blur', letGo);
   window.addEventListener('mousemove', function (e) { if (pressed && !(e.buttons & 1)) letGo(); }, true);   // let go where nobody said so
-  /* The field in use is made anew with the rest: afterwards the new one is in use, the cursor where it was. */
-  function holdFocus() {
-    var a = document.activeElement, tr = a && a.closest('tr[data-i]'), box = '#impDoc' + (tr ? ' tr[data-i="' + tr.getAttribute('data-i') + '"]' : '');
-    if (!a || !a.closest('#impDoc') || !/^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(a.tagName)) return function () {};
-    function like() { var b = document.querySelector(box); return b ? Array.prototype.slice.call(b.querySelectorAll(a.tagName)) : []; }
-    var was = like(), n = was.indexOf(a), from = a.tagName === 'BUTTON' ? null : a.selectionStart, to = from == null ? null : a.selectionEnd, way = a.selectionDirection;
+  /* Drawing anew replaces what the user is using. keep() notes the control in use (with the cursor), the marked text and how
+   * far each list is pushed; what it returns puts that back. A control is found again by what it is and by the row it is in,
+   * never by its place alone: another button in its place would do something else at the next Enter. When it is gone, its row
+   * (or the box around that) has the focus: Enter does nothing there, Tab goes on from there. */
+  var BOX = 'tr[data-i], .pi[data-item], [data-field], [data-box], [id]', DRAWN = '#impSiteBox, #impFiles, #impHints, #impDoc';
+  function boxesOf(n) {   // from the row outwards, as selectors
+    var out = [], e = (n.nodeType === 1 ? n : n.parentElement).closest(BOX);
+    for (; e && e.id !== 'imp'; e = e.parentElement.closest(BOX)) out.push(e.id ? '#' + CSS.escape(e.id) : ['data-i', 'data-item', 'data-field', 'data-box'].filter(function (k) { return e.hasAttribute(k); }).map(function (k) { return '#imp ' + e.tagName + '[' + k + '="' + CSS.escape(e.getAttribute(k)) + '"]'; })[0]);
+    return out;
+  }
+  function boxOf(n) { return boxesOf(n)[0]; }
+  function outside() { try { return !!window.frameElement && window.parent.document.activeElement !== window.frameElement; } catch (e) { return false; } }   // the QMS page around this one is in use
+  function keep() {
+    var push = {}, back = [];
+    Array.prototype.forEach.call(document.querySelectorAll('#impDoc [data-push]'), function (e) { if (e.scrollLeft || e.scrollTop) push[e.getAttribute('data-push')] = [e.scrollLeft, e.scrollTop]; });
+    var a = document.activeElement, field = a && /^(INPUT|TEXTAREA)$/.test(a.tagName); if (a && a.closest(DRAWN)) back.push(keepFocus(a));
+    var s = window.getSelection(); if (s && s.rangeCount && !s.isCollapsed && !(field && /^(text|textarea|search)$/.test(a.type))) back.push(keepMark(s));
     return function () {
-      var now = like(); if (now.length !== was.length || document.activeElement !== document.body) return;
-      now[n].focus({ preventScroll: true }); if (from != null) now[n].setSelectionRange(from, to, way);
+      Array.prototype.forEach.call(document.querySelectorAll('#impDoc [data-push]'), function (e) { var x = push[e.getAttribute('data-push')]; if (x) { e.scrollLeft = x[0]; e.scrollTop = x[1]; } });
+      back.forEach(function (f) { if (f) f(); });
+    };
+  }
+  function keepFocus(a) {
+    var stands = a.matches(BOX) && !a.matches('button, input, select, textarea, summary'), boxes = boxesOf(stands ? a : a.parentElement), from = a.selectionStart, to = a.selectionEnd, way = a.selectionDirection;
+    function what(e) { var td = e.closest('td'); return [e.type, td && td.cellIndex, e.getAttribute('aria-label'), JSON.stringify(e.dataset)].join('|'); }
+    var me = what(a);
+    function like() { return a.id ? [document.getElementById(a.id)] : Array.prototype.filter.call(document.querySelectorAll(boxes[0] + ' ' + a.tagName), function (e) { return what(e) === me && boxOf(e.parentElement) === boxes[0]; }); }
+    var was = stands ? [] : like(), n = was.indexOf(a);
+    return function () {
+      if (a.isConnected || document.activeElement !== document.body || outside()) return;
+      var now = stands ? [] : like(), x = now.length === was.length && now[n];
+      if (x && !x.disabled) { x.focus({ preventScroll: true }); if (from != null) x.setSelectionRange(from, to, way); return; }
+      if (!keys && !stands) return;
+      x = boxes.map(function (c) { return document.querySelector(c); }).filter(Boolean)[0]; if (!x) return;
+      x.tabIndex = -1; x.addEventListener('blur', function () { x.removeAttribute('tabindex'); }, { once: true }); x.focus({ preventScroll: true });
+    };
+  }
+  function keepMark(s) {
+    var r = s.getRangeAt(0), root = r.commonAncestorContainer, text = String(s).trim(), turned = s.anchorNode !== r.startContainer || (s.focusNode === r.startContainer && s.focusOffset < s.anchorOffset);
+    if (!(root.nodeType === 1 ? root : root.parentElement).closest('#imp')) return null;
+    function texts(e, fn) { var w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT), l = [], n = e.nodeType === 3 ? e : w.nextNode(); for (; n; n = w.nextNode()) if (fn(n)) l.push(n); return l; }
+    var all = texts(root, function (n) { return n.data.trim() && r.intersectsNode(n); }), one = all[0], two = all[all.length - 1]; if (!one) return null;
+    function place(n) {   // the same words in the same row
+      var box = boxOf(n), data = n.data, l = function () { var e = document.querySelector(box); return e ? texts(e, function (x) { return x.data === data && boxOf(x) === box; }) : []; }, k = l().indexOf(n);
+      return function () { return l()[k]; };
+    }
+    var p = place(one), q = place(two), x = one === r.startContainer ? r.startOffset : 0, y = two === r.endContainer ? r.endOffset : two.data.length;
+    return function () {
+      if (one.isConnected && two.isConnected) return;
+      var m = p(), n = q(); if (!m || !n) return;
+      if (turned) s.setBaseAndExtent(n, y, m, x); else s.setBaseAndExtent(m, x, n, y);
+      if (String(s).trim() !== text) s.removeAllRanges();
     };
   }
   function draw(light) {
@@ -437,7 +487,7 @@
     var a = document.activeElement;
     if (pressed) { late = late || !light; return; }
     if (a && (a === typing || a === choice)) { late = late || !light; light = true; } else if (!light) late = false;
-    var focus = holdFocus(); drawSite();
+    var back = keep(); drawSite();
     var box = $('#impFiles'); box.innerHTML = '';
     if (docs.length) box.appendChild(el('table', {}, [el('tr', {}, ['impFile', 'impSource', 'partNoShort', 'impRev', 'impCount', 'impCheck', 'impState'].map(function (k) { return el('th', { text: t(k) }); }))].concat(docs.map(function (d) {
       var n = d.doc ? d.doc.items.filter(function (i) { return i.on; }) : [], st;
@@ -448,23 +498,25 @@
         el('td', { class: 'txt', text: d.groups ? d.groups.filter(function (g) { return g.on; }).map(function (g) { return g.nos; }).join(', ') : (d.nos || []).join(', ') }), el('td', { class: 'txt', text: d.doc ? d.doc.rev : '' }),
         el('td', { class: 'num', text: d.doc ? String(n.length) : '' }), el('td', { class: 'num', text: d.doc ? String(n.filter(function (i) { return flagsOf(i).length; }).length) : '' }),
         el('td', { class: 'txt' }, [st, d.state === 'skip' ? el('span', { class: 'muted', text: '（' + d.by + '）' }) : null, d.error ? el('span', { class: 'muted', text: ' ' + d.error }) : null,
-          d.state === 'skip' ? el('button', { type: 'button', class: 'btn sm', text: t('impForce'), onclick: function (e) { e.stopPropagation(); d.force = true; d.state = 'drawing'; if (!busy) run(); else draw(); } }) : null,
+          d.state === 'skip' ? el('button', { type: 'button', class: 'btn sm', text: t('impForce'), 'data-force': d.file, onclick: function (e) { e.stopPropagation(); d.force = true; d.state = 'drawing'; if (!busy) run(); else draw(); } }) : null,
           d.saved ? el('div', { class: 'muted', text: d.saved.join('　') }) : null])]);
       return tr;
     }))));
     $('#impSave').disabled = busy || saving || !docs.some(function (d) { return d.doc && d.state === 'ok'; });
-    if (!light) { drawDoc(); focus(); }
+    if (!light) makeDoc();
+    back();
     if (A.onDraw) A.onDraw();
   }
-  function drawDoc() {
-    var b = $('#impDoc'), wide = b.querySelector('.wide'), side = wide ? wide.scrollLeft : 0; b.innerHTML = ''; $('#impHints').innerHTML = ''; var d = cur; if (!d || !d.doc) return;
+  function drawDoc() { var back = keep(); makeDoc(); back(); }
+  function makeDoc() {
+    var b = $('#impDoc'); b.innerHTML = ''; $('#impHints').innerHTML = ''; var d = cur; if (!d || !d.doc) return;
     var doc = d.doc, ro = d.state === 'saved'; d.wo = d.wo || {};
     if (d.view === undefined) d.view = procsOf(d)[0] || '';   // first the report itself, as it will be filled in (2026-12-24)
     function inp(v, set, cls, ph) { return el('input', { value: v == null ? '' : v, class: cls || 'txt', placeholder: ph, disabled: ro, onchange: function (e) { set(e.target.value.trim()); status(); } }); }
     /* white unless something is missing: a field that is still to be filled in carries the only colour */
     function lack(e, on) { e.classList.toggle('need', !!on && !ro); return e; }
     // a text that wraps in its cell, so a long one is seen whole; still one line of data
-    function area(v, set) { return el('textarea', { text: v == null ? '' : v, class: 'txt', rows: 1, disabled: ro, onkeydown: function (e) { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } }, onchange: function (e) { set(e.target.value.replace(/\s*\n\s*/g, ' ').trim()); status(); } }); }
+    function area(v, set) { return el('textarea', { text: v == null ? '' : v, class: 'txt', rows: 1, disabled: ro, onkeydown: function (e) { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); e.target.blur(); e.target.focus({ preventScroll: true }); } }, onchange: function (e) { set(e.target.value.replace(/\s*\n\s*/g, ' ').trim()); status(); } }); }
     var status = function () { var p = problems(d), s = $('#impMsg'); s.textContent = ro ? '' : p.length ? t('impTodo') + '：' + p.join('、') : t('impOk'); s.className = p.length && !ro ? 'bad' : 'good'; drawHints(); };
     b.appendChild(el('h3', { text: doc.file }));
     var meta = el('div', { class: 'grid' }, [
@@ -475,10 +527,10 @@
     b.appendChild(meta);
     d.groups.forEach(function (g, gi) {
       var have = nosOf(g), near = A.parts().filter(function (x) { return have.indexOf(up(x.no)) < 0 && g.all.some(function (n) { return up(x.no).indexOf(up(n)) === 0 || (x.custPn || '').split(/[,\s/]+/).map(up).indexOf(up(n)) >= 0; }); });
-      b.appendChild(el('div', { class: 'imprep' }, [el('label', {}, [el('input', { type: 'checkbox', checked: g.on, disabled: ro, onchange: function (e) { g.on = e.target.checked; draw(); } }), el('b', { text: g.name || t('partNoShort') })]),
+      b.appendChild(el('div', { class: 'imprep', 'data-box': 'part' + gi }, [el('label', {}, [el('input', { type: 'checkbox', 'data-on': gi, checked: g.on, disabled: ro, onchange: function (e) { g.on = e.target.checked; draw(); } }), el('b', { text: g.name || t('partNoShort') })]),
         (function () { var i = inp(g.nos, function (v) { g.nos = v; draw(); }, 'txt partnos', t('partNoShort')); i.setAttribute('data-g', gi); return lack(i, g.on && !have.length); })(),
         el('label', { class: 'kind' }, [t('stdKind'), el('select', { 'data-kind': gi, disabled: ro, onchange: function (e) { g.kind = e.target.value; status(); } }, [''].concat(KINDS).map(function (k) { return el('option', { value: k, selected: (g.kind || '') === k, text: k ? t('stdKind_' + k) : '—' }); }))]), g.all.length ? el('span', { class: 'muted', text: t(d.type === 'XLSX' ? 'impByName' : 'impOnPaper') + '：' + g.all.join(' / ') }) : null]
-        .concat(ro ? [] : near.map(function (x) { return el('button', { type: 'button', class: 'btn sm near', title: [x.desc, t('impNear')].filter(Boolean).join('\n'), text: '＋ ' + x.no, onclick: function () { g.nos = nosOf({ nos: g.nos + ',' + x.no }).join(', '); draw(); } }); }))));
+        .concat(ro ? [] : near.map(function (x) { return el('button', { type: 'button', class: 'btn sm near', 'data-near': x.no, title: [x.desc, t('impNear')].filter(Boolean).join('\n'), text: '＋ ' + x.no, onclick: function () { g.nos = nosOf({ nos: g.nos + ',' + x.no }).join(', '); draw(); } }); }))));
     });
     /* What to check by hand stands above everything. A click goes to the field, or to the first item of the page it names. */
     function first(f) { return doc.items.filter(f)[0]; }
@@ -520,7 +572,7 @@
     function drawHints() {
       var list = doc.warnings.filter(function (w) { return !settled(w); }), now = list.map(function (w) { return w.k + (w.page || ''); }).join('|');
       if (now === shown) return;   // drawn anew only when something changed: a click on a hint must not lose its button
-      shown = now; $('#impHints').innerHTML = ''; list.forEach(drawHint);
+      shown = now; var back = keep(); $('#impHints').innerHTML = ''; list.forEach(drawHint); back();
     }
     function drawHint(w) {
       // a list that could not be read is known by its place in the file, the items by the page number printed on the sheet
@@ -530,10 +582,10 @@
       var kids = [link(t('impW_' + w.k), head)];
       if (pages.length) pages.forEach(function (x, k) { kids.push(k ? '、' : '（', link(x.text, to[k])); }); else if (w.page) kids.push('（' + w.page);
       if (w.page) kids.push('）');
-      $('#impHints').appendChild(el('div', { class: 'notice', 'data-k': w.k }, [el('span', {}, kids), el('button', { type: 'button', class: 'hintx', title: t('impHintDone'), 'aria-label': t('impHintDone'), text: '×', onclick: function () { w.done = true; drawHints(); } })]));
+      $('#impHints').appendChild(el('div', { class: 'notice', 'data-k': w.k, 'data-box': 'hint' + w.k + (w.page || '') }, [el('span', {}, kids), el('button', { type: 'button', class: 'hintx', title: t('impHintDone'), 'aria-label': t('impHintDone'), text: '×', onclick: function () { w.done = true; drawHints(); } })]));
     }
     var due = counted(d), noCls = due.filter(function (i) { return !i.cls; }).length;
-    b.appendChild(el('div', { class: 'imprep' }, [el('span', { id: 'impMsg' }),
+    b.appendChild(el('div', { class: 'imprep', 'data-box': 'todo' }, [el('span', { id: 'impMsg' }),
       noCls && !ro ? el('span', {}, [count('impSetCls', noCls) + ' ', el('button', { type: 'button', class: 'btn sm', 'data-cls': 'MA', text: 'MA', onclick: function () { setCls('MA'); } }), ' ', el('button', { type: 'button', class: 'btn sm', 'data-cls': 'MI', text: 'MI', onclick: function () { setCls('MI'); } })]) : null,
       el('label', {}, [el('input', { type: 'checkbox', id: 'impOnly', checked: !!d.only, onchange: function (e) { d.only = e.target.checked; if (d.only) d.view = ''; drawDoc(); } }), t('impOnlyCheck')])]));
     function setCls(c) { due.forEach(function (i) { if (!i.cls) i.cls = c; }); draw(); }   // as many as the line says
@@ -564,7 +616,7 @@
     function catBox(c) {
       var mine = inCat(c), x = d.wo[c] || [], todo = mine.filter(function (i) { return due.indexOf(i) >= 0 && (!i.cls || badLimit(i)); }).length;
       var open = d.only ? doc.items.some(function (i) { return i.group === c && flagsOf(i).length; }) : !!d.open[c];
-      return el('section', { class: 'cat' }, [el('div', { class: 'cath' }, [
+      return el('section', { class: 'cat', 'data-box': 'cat' + c }, [el('div', { class: 'cath' }, [
         el('button', { type: 'button', class: 'catn', 'data-open': c, 'aria-expanded': String(open), onclick: function () { d.open[c] = !open; d.only = false; drawDoc(); } }, [el('span', { class: 'arr', text: open ? '▼' : '▶' }), el('b', { text: c }), el('span', { class: 'muted', text: String(mine.length) }), todo && !ro ? el('span', { class: 'need todo', text: count('impLack', todo) }) : null])]
         .concat(rpts.map(function (r) { return el('label', {}, [catTick(c, mine, r)]); }), [el('span', {}, [el('button', { type: 'button', class: 'btn sm' + (x.length ? ' set' : ''), 'data-wo': c, 'aria-expanded': String(d.woOpen === c),
           text: x.length ? x.map(function (n) { return t('woN_' + n); }).join('、') + ' ' + t('impWoNot') : t('impWoAll'), onclick: function () { d.woOpen = d.woOpen === c ? null : c; drawDoc(); } })])])),
@@ -574,7 +626,7 @@
             onclick: function () { d.wo[c] = NATS.filter(function (y) { return y === n ? !on : x.indexOf(y) >= 0; }); drawDoc(); } });
         }))) : null,
         open && many ? el('div', { class: 'imprep catx' }, [el('span', { class: 'muted', text: t('partNoShort') })].concat(parts.map(function (g) { return el('label', {}, [catTick(c, mine, g), g.text]); }))) : null,
-        open ? el('div', { style: 'overflow-x:auto' }, [itemTable(c)]) : null]);
+        open ? el('div', { style: 'overflow-x:auto', 'data-push': 'cat' + c }, [itemTable(c)]) : null]);
     }
     function scopeCell(i) {
       var mine = inCat(i.group), out = [];
@@ -585,7 +637,7 @@
     function scopeRow(i) {
       return el('tr', { class: 'sub' }, [el('td', { colspan: 12 }, cols.map(function (c) {
         return el('label', {}, [mark(el('input', { type: 'checkbox', checked: val(i, c), onchange: function (e) { put(i, c, e.target.checked); draw(); } }), c), c.text]);
-      }).concat([el('button', { type: 'button', class: 'btn sm', 'data-same': '', text: t('impBack'), onclick: function () { var mine = inCat(i.group), u = cols.map(function (c) { return usual(mine, c); }); cols.forEach(function (c, k) { put(i, c, u[k]); }); d.edit = null; draw(); } })]))]);
+      }).concat([el('button', { type: 'button', class: 'btn sm', 'data-same': '', text: t('impBack'), onclick: function () { var mine = inCat(i.group), u = cols.map(function (c) { return usual(mine, c); }); cols.forEach(function (c, k) { put(i, c, u[k]); }); d.edit = null; draw(); var e = document.querySelector('#imp tr[data-i="' + doc.items.indexOf(i) + '"] [data-edit]'); if (e) e.focus({ preventScroll: true }); } })]))]);
     }
     function figCell(i) {
       function pick() {
@@ -626,11 +678,10 @@
       return i.lsl == null && i.usl == null ? '—' : i.lsl == null ? '≤ ' + i.usl + u : i.usl == null ? '≥ ' + i.lsl + u : i.lsl + ' ~ ' + i.usl + u;
     }
     function redo(css) {   // draw again and go on where the user was: same button, same place in the list
-      var l = document.querySelector('#impPlan .plist'), top = l ? l.scrollTop : 0, pop = /^\[data-pick/.test(css || '') && document.querySelector('#impPlan > .pop'), at = pop && { left: pop.style.left, top: pop.style.top }; draw();
-      l = document.querySelector('#impPlan .plist'); if (l) l.scrollTop = top;
+      var pop = /^\[data-pick/.test(css || '') && document.querySelector('#impPlan > .pop'), at = pop && { left: pop.style.left, top: pop.style.top }; draw();
       if (at) overForm(at);   // the table above may have got or lost a row: the list stays under the mouse
       var e = css && (document.querySelector('#impPlan ' + css) || document.querySelector('#impView [aria-pressed="true"]')); if (e) e.focus({ preventScroll: true });   // an item of a printed check has no － to go to
-      l = /^\.ppick/.test(css || '') && document.querySelector('#impPlan .ppick'); if (l) l.scrollIntoView({ block: 'nearest' });   // just opened: all of it is to be seen
+      var l = /^\.ppick/.test(css || '') && document.querySelector('#impPlan .ppick'); if (l) l.scrollIntoView({ block: 'nearest' });   // just opened: all of it is to be seen
     }
     function formView(p) {
       var fields = QcTemplates.places(p), used = doc.items.filter(function (i) { return live(d, i) && !(i.skip || {})[p]; }), left = doc.items.filter(function (i) { return used.indexOf(i) < 0 && !stoodFor(d, i); }), rest = left.filter(function (i) { return !ofPartOff(d, i); });   // 全部帶入 does not give one part the items of another
@@ -655,7 +706,7 @@
             redo('[data-pick="' + idx(x) + '"]');
           } })].concat(about(i), [el('span', { class: 'pw', text: !here ? t('impLeftOut') : k === f.k ? '' : nameOf[k] })])));
         });
-        var list = el('div', { class: 'plist' }, rows), find = el('input', { type: 'search', class: 'txt', placeholder: t('impFind'), 'aria-label': t('impFind'), value: d.find || '', oninput: function (e) { d.find = e.target.value; seek(); } });
+        var list = el('div', { class: 'plist', 'data-push': 'list' + f.k }, rows), find = el('input', { type: 'search', class: 'txt', placeholder: t('impFind'), 'aria-label': t('impFind'), value: d.find || '', oninput: function (e) { d.find = e.target.value; seek(); } });
         function seek() { var s = String(d.find || '').trim().toLowerCase(); Array.prototype.forEach.call(list.children, function (x) { x.hidden = !!s && (x.getAttribute('data-find') || '').indexOf(s) < 0; }); }
         seek();
         function shut() { d.pick = d.find = ''; redo('[data-add="' + f.k + '"]'); }
@@ -665,7 +716,7 @@
       function asked(ref) {   // everything the document wants of one printed check, to read
         var mine = used.filter(function (i) { return placeIn(i, p) === ref; });
         return el('div', { class: 'ppick pop' }, [el('div', { class: 'imprep' }, [el('b', { text: nameOf[ref] + ' ≡' + mine.length }), el('button', { type: 'button', class: 'btn sm', 'data-close': '', text: t('impClose'), onclick: function () { d.pick = ''; redo('[data-all-of="' + ref + '"]'); } })]),
-          el('div', { class: 'plist' }, mine.map(function (i) { return el('div', { class: 'pi' }, [el('span')].concat(about(i, true))); }))]);
+          el('div', { class: 'plist', 'data-push': 'list=' + ref }, mine.map(function (i) { return el('div', { class: 'pi' }, [el('span')].concat(about(i, true))); }))]);
       }
       function lacks(i) { return !ro && (!i.cls || badLimit(i)); }
       function wanting(i) { return [i.cls ? '' : t('impF_no-class'), badLimit(i) ? t('impLackLimit') : ''].filter(Boolean).join('、'); }
@@ -733,7 +784,7 @@
       var over = !ro && fields.filter(function (f) { return f.k === d.pick && f.k !== 'more'; })[0], ask = /^=/.test(d.pick || '') && d.pick.slice(1);
       var plan = el('div', { id: 'impPlan', 'data-proc': p }, [used.length ? null : el('div', { class: 'imprep none' }, [el('b', { text: t('impNoneIn') + (ro ? '' : t('impNoneDo')) }), ro || !rest.length ? null : allIn()]), el('div', { class: 'imprep hint' }, [ro ? null : el('span', { text: t('impFormDo') }), el('span', { text: t('impFormHint') }),
         ro || !doc.items.some(function (i) { return moved(i, p); }) ? null : el('button', { type: 'button', class: 'btn sm', 'data-reset': '', text: t('impResetPlace'), onclick: function () { doc.items.forEach(function (i) { if (i.place) delete i.place[p]; }); redo(); } })])]
-        .concat([el('div', { class: 'wide' }, [sheet()])], over ? [pickList(over)] : ask && used.some(function (i) { return placeIn(i, p) === ask; }) ? [asked(ask)] : [], fields.filter(function (f) { return f.k === 'more'; }).map(row), left.length ? [el('div', { class: 'pf', 'data-field': 'out' }, [el('div', { class: 'ph' }, [el('b', { text: t('impLeftOut') }), ro || !rest.length || !used.length ? null : allIn()]),
+        .concat([el('div', { class: 'wide', 'data-push': 'form' }, [sheet()])], over ? [pickList(over)] : ask && used.some(function (i) { return placeIn(i, p) === ask; }) ? [asked(ask)] : [], fields.filter(function (f) { return f.k === 'more'; }).map(row), left.length ? [el('div', { class: 'pf', 'data-field': 'out' }, [el('div', { class: 'ph' }, [el('b', { text: t('impLeftOut') }), ro || !rest.length || !used.length ? null : allIn()]),
           el('div', { class: 'pb' }, left.map(function (i) {
             return el('div', { class: 'pi', 'data-item': idx(i) }, [ro ? el('span') : el('button', { type: 'button', class: 'pm', 'data-in': idx(i), title: t('impPutIn'), 'aria-label': t('impPutIn') + ' ' + i.name, text: '＋', onclick: function () { var x = putAt(d, i, p); redo('[data-out="' + idx(x) + '"]'); } })].concat(about(i), [el('span', { class: 'pw', text: nameOf[placeIn(i, p)] })]));
           })), el('span')])] : []));
@@ -744,18 +795,19 @@
     function viewBtn(v, text) { return el('button', { type: 'button', class: 'btn', 'data-view': v, 'aria-pressed': String(d.view === v), text: text, onclick: function () { view(v); } }); }
     if (cats.length) b.appendChild(el('div', { id: 'impView', class: 'imprep', role: 'group' }, [el('span', { class: 'muted', text: t('impByForm') })].concat(rpts.map(function (r) { return viewBtn(r.p, r.text); }), [viewBtn('', t('impByCat'))])));
     function view(v) { d.view = v; d.only = false; d.pick = d.find = ''; draw(); var e = document.querySelector('#impView [data-view="' + v + '"]'); if (e) e.focus({ preventScroll: true }); }
-    if (cats.length && d.view) { b.appendChild(formView(d.view)); b.querySelector('.wide').scrollLeft = side; overForm({}); }
+    if (cats.length && d.view) { b.appendChild(formView(d.view)); }
     else if (cats.length) b.appendChild(el('div', { id: 'impCats' }, [el('div', { class: 'cath hd' }, [el('span', { text: t('category') })].concat(rpts.map(function (r) { return el('span', { text: r.text }); }), [el('span', { text: t('impWo') })]))]
       .concat(cats.map(catBox), d.groups.filter(function (g) { return g.on; }).map(function (g) {   // what each part brings into each report
         return el('div', { class: 'cath sum', 'data-sum': g.name }, [el('span', { text: [t('impTotal'), many ? g.name : ''].filter(Boolean).join('　') })].concat(rpts.map(function (r) { return el('b', { 'data-rpt': r.p, text: String(countFor(d, g, r.p).n) }); }), [el('span', {})]));
       }))));
     if (doc.notes.length) {
-      b.appendChild(el('details', { open: !!d.notesOpen }, [el('summary', { text: t('impNotes') + ' (' + doc.notes.length + ')', onclick: function (e) { d.notesOpen = !e.target.parentNode.open; } })].concat(doc.notes.map(function (n) {
+      doc.notes.forEach(function (n, k) { if (n.at === undefined) n.at = k; });
+      b.appendChild(el('details', { open: !!d.notesOpen, 'data-box': 'notes' }, [el('summary', { text: t('impNotes') + ' (' + doc.notes.length + ')', onclick: function (e) { d.notesOpen = !e.target.parentNode.open; } })].concat(doc.notes.map(function (n) {
         return el('div', { class: 'note' }, [el('span', { class: 'muted', text: n.page + ' ' }), n.s, n.unread ? el('span', { class: 'flag', text: ' ' + t('impUnread') }) : null,
-          ro ? null : el('button', { type: 'button', class: 'btn sm', text: t('impAdd'), onclick: function () { doc.notes = doc.notes.filter(function (x) { return x !== n; }); var f = (doc.figs || []).filter(function (x) { return x.page === n.page; })[0], h = f && (d.figOf || {})[f.pi]; doc.items.push({ on: true, no: '', page: n.page, fig: h ? { h: h, at: [] } : null, group: '圖面註記', name: n.s, spec: n.s, unit: '', cls: '', method: '', kind: 'qual', samp: '', flags: ['no-class', 'no-method'], applies: d.groups.map(function (g) { return g.name; }), skip: (function () { var s = {}, live = procsOf(d); PROCS.forEach(function (p) { if (live.indexOf(p) < 0) s[p] = true; }); return s; })() }); draw(); } })]);
+          ro ? null : el('button', { type: 'button', class: 'btn sm', 'data-note': n.at, text: t('impAdd'), onclick: function () { doc.notes = doc.notes.filter(function (x) { return x !== n; }); var f = (doc.figs || []).filter(function (x) { return x.page === n.page; })[0], h = f && (d.figOf || {})[f.pi]; doc.items.push({ on: true, no: '', page: n.page, fig: h ? { h: h, at: [] } : null, group: '圖面註記', name: n.s, spec: n.s, unit: '', cls: '', method: '', kind: 'qual', samp: '', flags: ['no-class', 'no-method'], applies: d.groups.map(function (g) { return g.name; }), skip: (function () { var s = {}, live = procsOf(d); PROCS.forEach(function (p) { if (live.indexOf(p) < 0) s[p] = true; }); return s; })() }); draw(); } })]);
       }))));
     }
-    status();
+    status(); if (cats.length && d.view) overForm({});   // it measures: last, when everything is there
   }
   /* The list of a table lies over the form, under the ＋ that opened it: nothing on the form moves. */
   function overForm(keep) {
@@ -783,11 +835,11 @@
       dlg.addEventListener('dragover', function (e) { e.preventDefault(); }); dlg.addEventListener('drop', function (e) { e.preventDefault(); addFiles(e.dataTransfer.files); });
       $('#impClose').onclick = function () { show(false); }; $('#impSave').onclick = saveAll;
       dlg.addEventListener('mousedown', function (e) { if (e.detail <= 1) jumped = false; keys = false; pressed = e.button === 0; choice = pressed ? e.target.closest('#impDoc select') : null; }, true);
-      dlg.addEventListener('keydown', function () { keys = true; }, true);
+      dlg.addEventListener('keydown', function (e) { keys = true; if (e.repeat && e.key === 'Enter' && e.target.tagName === 'BUTTON') e.preventDefault(); }, true);   // Enter held down presses once
       dlg.addEventListener('input', function (e) { if (/^(text|textarea)$/.test(e.target.type) && e.target.closest('#impDoc')) typing = e.target; }, true);
       dlg.addEventListener('change', function (e) {
         var x = e.target; typing = null;
-        if (keys && x.closest('#impDoc select')) { pressed = false; choice = x; return; }   // the next key goes on from here. Not for the plant: it is locked while files are read for it
+        if (keys && x.closest('#impDoc select')) { pressed = false; choice = x; return; }   // the next key goes on from here. The list of plants is never made anew, it needs no care
         if (/^(checkbox|file)$/.test(x.type) || (pressed && x.tagName !== 'SELECT')) return;
         pressed = true; setTimeout(settle, 0);
       }, true);
@@ -797,6 +849,7 @@
     if (docs.length && docs.every(function (d) { return d.state === 'saved' || d.state === 'skip' || d.state === 'refused' || d.state === 'fail'; })) { docs = []; cur = null; }
     var S = A.sites && A.sites();   // files still open keep the plant they were read for
     if (!S) site = ''; else if (!S.pick || !docs.length || S.list.indexOf(site) < 0) site = S.own;
+    if (!busy) want = site;
     dlg.querySelector('h2').textContent = t('loadStd'); $('.pick').textContent = t('impPick'); $('#impSave').textContent = t('impSaveAll'); $('#impClose').textContent = t('impClose');
     show(true); draw();
   }
