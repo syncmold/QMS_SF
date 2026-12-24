@@ -40,14 +40,14 @@
   }
   /* First look at every file, SIPs included, then the drawings: only then it is known which parts have no SIP. */
   function run() {
-    busy = true;
-    var each = function (list, fn) { return list.reduce(function (p, d) { return p.then(function () { return fn(d); }).catch(function (e) { console.error(d.file, e); d.state = 'fail'; d.error = String(e.message || e); }).then(draw); }, Promise.resolve()); };
+    busy = true; soon();
+    var each = function (list, fn) { return list.reduce(function (p, d) { return p.then(function () { return fn(d); }).catch(function (e) { console.error(d.file, e); d.state = 'fail'; d.error = String(e.message || e); }).then(soon); }, Promise.resolve()); };
     return each(docs.filter(function (d) { return d.state === 'wait'; }), look).then(function () {
       return each(docs.filter(function (d) { return d.state === 'drawing'; }), function (d) { return covered(d, /SIP|XLSX/).then(function (by) { if (by && !d.force) { d.state = 'skip'; d.by = by; return; } return readDrawing(d); }); });
     }).then(function () { return Promise.all(docs.filter(function (d) { return d.state === 'ok' && d.type !== 'XLSX' && !d.noted; }).map(noteSystem)); }).catch(function (e) { console.error(e); }).then(function () { busy = false; if (want !== site) toWant(); if (docs.some(function (d) { return d.state === 'wait' || d.state === 'drawing' || (d.state === 'ok' && d.type !== 'XLSX' && !d.noted); })) return run(); if (!cur) cur = docs.filter(function (d) { return d.doc; })[0] || null; draw(); });
   }
   function look(d) {
-    d.state = 'read'; draw();
+    d.state = 'read'; soon();
     if (/\.xlsx$/i.test(d.file)) return d.blob.arrayBuffer().then(function (buf) {
       var wb = XLSX.read(buf, { type: 'array' }), rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '' });
       if (QcStandard.isReport(rows)) { d.type = 'REC'; d.state = 'refused'; return; }
@@ -58,7 +58,7 @@
       return P.getDocument({ data: new Uint8Array(r[1]), cMapUrl: r[0].dir + 'cmaps/', cMapPacked: true, useSystemFonts: true, isEvalSupported: false }).promise.then(function (pdf) {
         d.pdf = pdf; d.pages = pdf.numPages; var pages = [], p = Promise.resolve();
         for (var i = 1; i <= pdf.numPages; i++) (function (n) {
-          p = p.then(function () { return pdf.getPage(n); }).then(function (pg) { return QcSip.readPage(P, pg); }).then(function (x) { pages.push(x); d.pct = n / pdf.numPages; draw(); });
+          p = p.then(function () { return pdf.getPage(n); }).then(function (pg) { return QcSip.readPage(P, pg); }).then(function (x) { pages.push(x); d.pct = n / pdf.numPages; soon(); });
         })(i);
         return p.then(function () {
           if (QcSip.isSip(pages)) { d.type = 'SIP'; return readSip(d, pdf, pages).then(function (doc) { return figures(d, pdf, pages, doc); }).then(function (doc) { done(d, doc); }); }
@@ -66,7 +66,7 @@
           // no text, or text without the lines of a form: a scan. A scanned SIP is read from its picture; anything else is a drawing.
           var bare = pages.every(function (x) { return x.texts.length < 12; }) || pages[0].v.length + pages[0].hl.length < 20;
           if (!bare || !window.QcScan) return drawing();
-          d.state = 'ocr'; d.pct = 0; draw();
+          d.state = 'ocr'; d.pct = 0; soon();
           return scanTurn(d, pdf).catch(function (e) { console.error(d.file, e); return -1; }).then(function (turn) {
             if (turn < 0) return drawing();
             return readScan(d, pdf, turn).then(function (seen) {
@@ -161,7 +161,7 @@
     var doc = QcSip.parse(pages, d.file), byPage = {}, K = 3;
     if (!doc.unread.length) return Promise.resolve(doc);
     doc.unread.forEach(function (u) { (byPage[u.page] = byPage[u.page] || []).push(u); });
-    d.state = 'ocr'; d.pct = 0; draw();
+    d.state = 'ocr'; d.pct = 0; soon();
     return Object.keys(byPage).reduce(function (p, k) {
       return p.then(function () { return pdf.getPage(+k + 1); }).then(function (page) {
         var pg = pages[k], vp = page.getViewport({ scale: 2 * K, rotation: pg.rotation }), c = document.createElement('canvas'); c.width = Math.round(vp.width); c.height = Math.round(vp.height);
@@ -218,16 +218,16 @@
   function covered(d, types, near) {
     var nos = (d.nos || (d.groups || []).reduce(function (l, g) { return l.concat(nosOf(g)); }, [])).map(up);
     if (near) nos = nos.concat(A.parts().map(function (x) { return up(x.no); }).filter(function (x) { return nos.some(function (n) { return x !== n && x.indexOf(n) === 0; }); }));
-    // a file of this batch that was saved for another plant covers nothing here
-    var hit = docs.filter(function (o) { return o !== d && types.test(o.type) && o.doc && !(o.state === 'saved' && o.site !== site) && o.groups.some(function (g) { return g.all.map(up).concat(nosOf(g)).some(function (n) { return nos.indexOf(n) >= 0; }); }); })[0];
+    // a file of this batch that was saved, or is being saved, for another plant covers nothing here
+    var hit = docs.filter(function (o) { return o !== d && types.test(o.type) && o.doc && !((o.state === 'saved' || o.saving) && o.site !== site) && o.groups.some(function (g) { return g.all.map(up).concat(nosOf(g)).some(function (n) { return nos.indexOf(n) >= 0; }); }); })[0];
     if (hit) return Promise.resolve(hit.file);
     if (!nos.length) return Promise.resolve('');
     return A.source(nos, site).then(function (r) { return r && types.test(r.source_type) ? r.source_file || r.source_type : ''; });
   }
   /* The old system's standard stays in force: say so before anybody checks 80 lines for nothing. */
-  function noteSystem(d) { d.noted = true; return covered(d, /XLSX/, true).then(function (by) { if (by) d.doc.warnings.push({ k: 'hasSystem', page: by }); }); }
+  function noteSystem(d) { d.noted = true; return covered(d, /XLSX/, true).then(function (by) { if (by) d.doc.warnings.push({ k: 'hasSystem', page: by }); }).catch(function (e) { console.error(d.file, e); }); }   // one that fails does not end the round while others are still asked: they would answer for the plant before
   function readDrawing(d) {
-    d.state = 'ocr'; draw();
+    d.state = 'ocr'; soon();
     if (d.hasText) { done(d, QcDrawing.parse(d.texts.map(function (x) { return { s: x.s, score: 1, x: x.x * 2, y: (x.y - x.size) * 2, w: x.w * 2, h: x.size * 2, rot: x.rot ? 1 : 0 }; }), d.file)); return Promise.resolve(); }
     return d.pdf.getPage(1).then(function (pg) {
       var v1 = pg.getViewport({ scale: 1 }), vp = pg.getViewport({ scale: 3450 / Math.max(v1.width, v1.height) }), c = document.createElement('canvas'); c.width = Math.round(vp.width); c.height = Math.round(vp.height);
@@ -377,23 +377,27 @@
     return { n: n, off: off };
   }
   function partName(d, g, no) { var p = A.parts().filter(function (x) { return up(x.no) === no; })[0]; return (p && p.desc) || (d.type === 'SIP' ? [d.doc.model, d.doc.name, g.name].filter(function (x, i, a) { return x && a.indexOf(x) === i; }).join(' ') : g.name); }
+  var making = [];   // pictures that are being made smaller: a save waits for them, or it would go without
   function saveAll() {
+    if (making.length) return void Promise.all(making).then(saveAll);
     var ready = docs.filter(function (d) { return d.doc && d.state === 'ok'; }), bad = ready.filter(function (d) { return problems(d).length; });
-    if (busy) return; if (!ready.length) return A.toast(t('impNothing'));
+    if (busy || saving) return; if (!ready.length) return A.toast(t('impNothing'));
     if (A.sites && !site) { $('#impSite').focus(); return A.toast(t('impNeedSite')); }
     // what is complete is saved; a file that still misses something stays on the screen
     ready = ready.filter(function (d) { return bad.indexOf(d) < 0; });
-    function left() { if (bad.length) { cur = bad[0]; draw(); } return bad.length ? t('impLeft') + '：' + bad.map(function (d) { return d.file + '（' + problems(d).join('、') + '）'; }).join('；') : ''; }
+    function left() { bad = bad.filter(function (d) { return problems(d).length; }); if (bad.length && !(cur && cur.doc && cur.state === 'ok' && problems(cur).length)) { cur = bad[0]; draw(); } return bad.length ? t('impLeft') + '：' + bad.map(function (d) { return d.file + '（' + problems(d).join('、') + '）'; }).join('；') : ''; }
     if (!ready.length) return A.toast(left());
     var rows = [].concat.apply([], ready.map(rowsOf)), to = site; if (to) rows.forEach(function (r) { r.site_code = to; });
-    saving = true; $('#impSave').disabled = true;
+    // what is being saved cannot be changed meanwhile: the screen would show what was not saved
+    function hold(on) { saving = on; ready.forEach(function (d) { d.saving = on; if (on) d.site = to; }); }
+    hold(true); draw(); $('#impSave').disabled = true;
     var used = {}; rows.forEach(function (r) { r.items.forEach(function (i) { if (i.fig && figData[i.fig.h]) used[i.fig.h] = 1; }); });
     // the pictures first: a standard never points to a picture that is not there
     Promise.resolve().then(function () { return A.saveFigs ? A.saveFigs(Object.keys(used).map(function (h) { return { hash: h, data: figData[h] }; })) : 0; }).then(function () { return A.save(rows); }).then(function (saved) {
-      saving = false;
+      hold(false);
       ready.forEach(function (d) { d.state = 'saved'; d.site = to; d.saved = saved.filter(function (r) { return r.source_file === d.file; }).map(function (r) { return [to, r.partno, r.process, '#' + r.ver].filter(Boolean).join(' '); }); });
       draw(); A.onSaved(saved); var rest = left(); A.toast((to ? to + '　' : '') + t('impSaved') + ' ' + saved.length + (rest ? '。' + rest : ''));
-    }).catch(function (e) { saving = false; console.error(e); A.toast((e && e.userMessage) || t('saveFailed')); draw(); });
+    }).catch(function (e) { hold(false); console.error(e); A.toast((e && e.userMessage) || t('saveFailed')); draw(); });
   }
 
   /* ---------- screen ---------- */
@@ -431,7 +435,8 @@
   /* Drawing anew replaces what the user is using. keep() notes the control in use (with the cursor), the marked text and how
    * far each list is pushed; what it returns puts that back. A control is found again by what it is and by the row it is in,
    * never by its place alone: another button in its place would do something else at the next Enter. When it is gone, its row
-   * (or the box around that) has the focus: Enter does nothing there, Tab goes on from there. */
+   * (or the box around that) has the focus: Enter does nothing there, Tab goes on from there. Another file is another thing,
+   * also where it has the same rows: nothing is carried over to it. */
   var BOX = 'tr[data-i], .pi[data-item], [data-field], [data-box], [id]', DRAWN = '#impSiteBox, #impFiles, #impHints, #impDoc';
   function boxesOf(n) {   // from the row outwards, as selectors
     var out = [], e = (n.nodeType === 1 ? n : n.parentElement).closest(BOX);
@@ -441,17 +446,18 @@
   function boxOf(n) { return boxesOf(n)[0]; }
   function outside() { try { return !!window.frameElement && window.parent.document.activeElement !== window.frameElement; } catch (e) { return false; } }   // the QMS page around this one is in use
   function keep() {
-    var push = {}, back = [];
+    var push = {}, back = [], doc = shownDoc;
+    function add(f, n) { var e = n.nodeType === 1 ? n : n.parentElement, own = e.closest('#impDoc, #impHints'); back.push(function () { if (f && (!own || doc === shownDoc)) f(); }); }
     Array.prototype.forEach.call(document.querySelectorAll('#impDoc [data-push]'), function (e) { if (e.scrollLeft || e.scrollTop) push[e.getAttribute('data-push')] = [e.scrollLeft, e.scrollTop]; });
-    var a = document.activeElement, field = a && /^(INPUT|TEXTAREA)$/.test(a.tagName); if (a && a.closest(DRAWN)) back.push(keepFocus(a));
-    var s = window.getSelection(); if (s && s.rangeCount && !s.isCollapsed && !(field && /^(text|textarea|search)$/.test(a.type))) back.push(keepMark(s));
+    var a = document.activeElement, field = a && /^(INPUT|TEXTAREA)$/.test(a.tagName); if (a && a.closest(DRAWN)) add(keepFocus(a), a);
+    var s = window.getSelection(); if (s && s.rangeCount && !s.isCollapsed && !(field && /^(text|textarea|search)$/.test(a.type))) add(keepMark(s), s.getRangeAt(0).commonAncestorContainer);
     return function () {
-      Array.prototype.forEach.call(document.querySelectorAll('#impDoc [data-push]'), function (e) { var x = push[e.getAttribute('data-push')]; if (x) { e.scrollLeft = x[0]; e.scrollTop = x[1]; } });
-      back.forEach(function (f) { if (f) f(); });
+      if (doc === shownDoc) Array.prototype.forEach.call(document.querySelectorAll('#impDoc [data-push]'), function (e) { var x = push[e.getAttribute('data-push')]; if (x) { e.scrollLeft = x[0]; e.scrollTop = x[1]; } });
+      back.forEach(function (f) { f(); });
     };
   }
   function keepFocus(a) {
-    var stands = a.matches(BOX) && !a.matches('button, input, select, textarea, summary'), boxes = boxesOf(stands ? a : a.parentElement), from = a.selectionStart, to = a.selectionEnd, way = a.selectionDirection;
+    var stands = a.matches(BOX) && !a.matches('button, input, select, textarea, summary'), boxes = boxesOf(stands ? a : a.parentElement), from = a.selectionStart, to = a.selectionEnd, way = a.selectionDirection, side = a.scrollLeft;
     function what(e) { var td = e.closest('td'); return [e.type, td && td.cellIndex, e.getAttribute('aria-label'), JSON.stringify(e.dataset)].join('|'); }
     var me = what(a);
     function like() { return a.id ? [document.getElementById(a.id)] : Array.prototype.filter.call(document.querySelectorAll(boxes[0] + ' ' + a.tagName), function (e) { return what(e) === me && boxOf(e.parentElement) === boxes[0]; }); }
@@ -459,7 +465,7 @@
     return function () {
       if (a.isConnected || document.activeElement !== document.body || outside()) return;
       var now = stands ? [] : like(), x = now.length === was.length && now[n];
-      if (x && !x.disabled) { x.focus({ preventScroll: true }); if (from != null) x.setSelectionRange(from, to, way); return; }
+      if (x && !x.disabled) { x.focus({ preventScroll: true }); if (from != null) { x.setSelectionRange(from, to, way); x.scrollLeft = side; } return; }
       if (!keys && !stands) return;
       x = boxes.map(function (c) { return document.querySelector(c); }).filter(Boolean)[0]; if (!x) return;
       x.tabIndex = -1; x.addEventListener('blur', function () { x.removeAttribute('tabindex'); }, { once: true }); x.focus({ preventScroll: true });
@@ -469,21 +475,25 @@
     var r = s.getRangeAt(0), root = r.commonAncestorContainer, text = String(s).trim(), turned = s.anchorNode !== r.startContainer || (s.focusNode === r.startContainer && s.focusOffset < s.anchorOffset);
     if (!(root.nodeType === 1 ? root : root.parentElement).closest('#imp')) return null;
     function texts(e, fn) { var w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT), l = [], n = e.nodeType === 3 ? e : w.nextNode(); for (; n; n = w.nextNode()) if (fn(n)) l.push(n); return l; }
-    var all = texts(root, function (n) { return n.data.trim() && r.intersectsNode(n); }), one = all[0], two = all[all.length - 1]; if (!one) return null;
-    function place(n) {   // the same words in the same row
+    var all = texts(root, function (n) { return n.data.trim() && !n.parentElement.closest('textarea, select') && r.intersectsNode(n); }), one = all[0], two = all[all.length - 1]; if (!one) return null;
+    function place(n) {   // the same words in the same row; what is never made anew (the title) is still there itself
+      if (!n.parentElement.closest(DRAWN)) return function () { return n; };
       var box = boxOf(n), data = n.data, l = function () { var e = document.querySelector(box); return e ? texts(e, function (x) { return x.data === data && boxOf(x) === box; }) : []; }, k = l().indexOf(n);
       return function () { return l()[k]; };
     }
     var p = place(one), q = place(two), x = one === r.startContainer ? r.startOffset : 0, y = two === r.endContainer ? r.endOffset : two.data.length;
     return function () {
       if (one.isConnected && two.isConnected) return;
-      var m = p(), n = q(); if (!m || !n) return;
+      var m = p(), n = q(); if (!m || !n) return s.removeAllRanges();   // or the browser goes on with another mark
       if (turned) s.setBaseAndExtent(n, y, m, x); else s.setBaseAndExtent(m, x, n, y);
       if (String(s).trim() !== text) s.removeAllRanges();
     };
   }
+  /* While files are read several things end at the same moment: one drawing for all of them. */
+  var timer = 0;
+  function soon() { if (!timer) timer = setTimeout(function () { draw(); }, 0); }
   function draw(light) {
-    if (!A) return;
+    if (!A) return; if (!light) { clearTimeout(timer); timer = 0; }
     var a = document.activeElement;
     if (pressed) { late = late || !light; return; }
     if (a && (a === typing || a === choice)) { late = late || !light; light = true; } else if (!light) late = false;
@@ -498,7 +508,7 @@
         el('td', { class: 'txt', text: d.groups ? d.groups.filter(function (g) { return g.on; }).map(function (g) { return g.nos; }).join(', ') : (d.nos || []).join(', ') }), el('td', { class: 'txt', text: d.doc ? d.doc.rev : '' }),
         el('td', { class: 'num', text: d.doc ? String(n.length) : '' }), el('td', { class: 'num', text: d.doc ? String(n.filter(function (i) { return flagsOf(i).length; }).length) : '' }),
         el('td', { class: 'txt' }, [st, d.state === 'skip' ? el('span', { class: 'muted', text: '（' + d.by + '）' }) : null, d.error ? el('span', { class: 'muted', text: ' ' + d.error }) : null,
-          d.state === 'skip' ? el('button', { type: 'button', class: 'btn sm', text: t('impForce'), 'data-force': d.file, onclick: function (e) { e.stopPropagation(); d.force = true; d.state = 'drawing'; if (!busy) run(); else draw(); } }) : null,
+          d.state === 'skip' ? el('button', { type: 'button', class: 'btn sm', text: t('impForce'), 'data-force': d.file, onclick: function (e) { e.stopPropagation(); d.force = true; d.state = 'drawing'; if (!busy) run(); draw(); } }) : null,
           d.saved ? el('div', { class: 'muted', text: d.saved.join('　') }) : null])]);
       return tr;
     }))));
@@ -508,9 +518,10 @@
     if (A.onDraw) A.onDraw();
   }
   function drawDoc() { var back = keep(); makeDoc(); back(); }
+  var shownDoc = null;
   function makeDoc() {
-    var b = $('#impDoc'); b.innerHTML = ''; $('#impHints').innerHTML = ''; var d = cur; if (!d || !d.doc) return;
-    var doc = d.doc, ro = d.state === 'saved'; d.wo = d.wo || {};
+    var b = $('#impDoc'); shownDoc = cur; b.innerHTML = ''; $('#impHints').innerHTML = ''; var d = cur; if (!d || !d.doc) return;
+    var doc = d.doc, ro = d.state === 'saved' || !!d.saving; d.wo = d.wo || {};
     if (d.view === undefined) d.view = procsOf(d)[0] || '';   // first the report itself, as it will be filled in (2026-12-24)
     function inp(v, set, cls, ph) { return el('input', { value: v == null ? '' : v, class: cls || 'txt', placeholder: ph, disabled: ro, onchange: function (e) { set(e.target.value.trim()); status(); } }); }
     /* white unless something is missing: a field that is still to be filled in carries the only colour */
@@ -555,7 +566,7 @@
     /* A hint goes away by itself once it is seen to: the field is filled in, the picture of the page was opened. What the
      * program cannot know (was the number compared?) is taken away by hand. */
     function settled(w) {
-      if (w.done) return true;
+      if (w.done || (w.k === 'hasSystem' && want !== site)) return true;   // the plant is changed already: said of the one before
       if (w.k === 'exportRev' && w.was === undefined) w.was = String(doc.rev);
       return w.k === 'noRev' ? !!String(doc.rev || '').trim() : w.k === 'exportRev' ? String(doc.rev) !== w.was && !!String(doc.rev).trim() : w.k === 'noPart' ? d.groups.some(function (g) { return g.on && nosOf(g).length; })
         : w.k === 'figFail' ? doc.items.every(function (i) { return i.fig; }) : w.k === 'noGeneral' ? !doc.items.some(function (i) { return i.on && i.kind === 'quant' && badLimit(i); }) : false;
@@ -572,7 +583,7 @@
     function drawHints() {
       var list = doc.warnings.filter(function (w) { return !settled(w); }), now = list.map(function (w) { return w.k + (w.page || ''); }).join('|');
       if (now === shown) return;   // drawn anew only when something changed: a click on a hint must not lose its button
-      shown = now; var back = keep(); $('#impHints').innerHTML = ''; list.forEach(drawHint); back();
+      var back = shown !== null && keep(); shown = now; $('#impHints').innerHTML = ''; list.forEach(drawHint); if (back) back();   // the first time makeDoc() is at work, that is kept already
     }
     function drawHint(w) {
       // a list that could not be read is known by its place in the file, the items by the page number printed on the sheet
@@ -639,16 +650,21 @@
         return el('label', {}, [mark(el('input', { type: 'checkbox', checked: val(i, c), onchange: function (e) { put(i, c, e.target.checked); draw(); } }), c), c.text]);
       }).concat([el('button', { type: 'button', class: 'btn sm', 'data-same': '', text: t('impBack'), onclick: function () { var mine = inCat(i.group), u = cols.map(function (c) { return usual(mine, c); }); cols.forEach(function (c, k) { put(i, c, u[k]); }); d.edit = null; draw(); var e = document.querySelector('#imp tr[data-i="' + doc.items.indexOf(i) + '"] [data-edit]'); if (e) e.focus({ preventScroll: true }); } })]))]);
     }
+    function shut() { if (d.saving || d.state === 'saved') { A.toast(t('impLocked')); return true; } }   // the picture window can be open since before the save
     function figCell(i) {
       function pick() {
         var f = el('input', { type: 'file', accept: 'image/*' });
-        f.onchange = function () { if (f.files[0]) QcFigure.shrink(f.files[0]).then(function (data) { var h = QcSha256(data); figData[h] = data; i.fig = { h: h, at: [] }; draw(); }, function () { A.toast(t('photoFail')); }); };
+        f.onchange = function () {
+          if (!f.files[0] || shut()) return;
+          var p = QcFigure.shrink(f.files[0]).then(function (data) { var h = QcSha256(data); figData[h] = data; i.fig = { h: h, at: [] }; draw(); }).catch(function () { A.toast(t('photoFail')); });
+          making.push(p); p.then(function () { making.splice(making.indexOf(p), 1); });
+        };
         f.click();
       }
-      if (i.fig && figData[i.fig.h]) return el('td', { class: 'fig' }, [el('button', { type: 'button', class: 'btn sm figbtn', text: t('figView') + (i.fig.at.length ? ' ◎' : ''), onclick: function () {
-        sawPicture(i.page);
-        QcFigure.show({ src: figData[i.fig.h], at: i.fig.at, title: [i.page, i.no, i.name].filter(Boolean).join(' '), view: A.view, close: t('impClose'), hint: t(i.fig.at.length ? 'figMarked' : 'figWhole'),
-          buttons: ro ? [] : [{ text: t('figChange'), id: 'figChange', click: pick }, { text: t('figRemove'), id: 'figRemove', click: function () { i.fig = null; draw(); } }] });
+      if (i.fig && figData[i.fig.h]) return el('td', { class: 'fig' }, [el('button', { type: 'button', class: 'btn sm figbtn', text: t('figView') + (i.fig.at.length ? ' ◎' : ''), onclick: function (e) {
+        var back = keepFocus(e.currentTarget), at = shownDoc; sawPicture(i.page);
+        QcFigure.show({ src: figData[i.fig.h], at: i.fig.at, title: [i.page, i.no, i.name].filter(Boolean).join(' '), view: A.view, close: t('impClose'), closed: function () { if (at === shownDoc) back(); }, hint: t(i.fig.at.length ? 'figMarked' : 'figWhole'),
+          buttons: ro ? [] : [{ text: t('figChange'), id: 'figChange', click: pick }, { text: t('figRemove'), id: 'figRemove', click: function () { if (shut()) return; i.fig = null; draw(); } }] });
       } })]);
       return el('td', { class: 'fig' }, ro ? [] : [el('button', { type: 'button', class: 'btn sm figadd', title: t('figAdd'), 'aria-label': t('figAdd'), text: '＋', onclick: pick })]);
     }
@@ -680,7 +696,7 @@
     function redo(css) {   // draw again and go on where the user was: same button, same place in the list
       var pop = /^\[data-pick/.test(css || '') && document.querySelector('#impPlan > .pop'), at = pop && { left: pop.style.left, top: pop.style.top }; draw();
       if (at) overForm(at);   // the table above may have got or lost a row: the list stays under the mouse
-      var e = css && (document.querySelector('#impPlan ' + css) || document.querySelector('#impView [aria-pressed="true"]')); if (e) e.focus({ preventScroll: true });   // an item of a printed check has no － to go to
+      var e = css && (document.querySelector('#impPlan ' + css) || (document.activeElement === document.body && document.querySelector('#impView [aria-pressed="true"]'))); if (e) e.focus({ preventScroll: true });   // an item of a printed check has no － to go to
       var l = /^\.ppick/.test(css || '') && document.querySelector('#impPlan .ppick'); if (l) l.scrollIntoView({ block: 'nearest' });   // just opened: all of it is to be seen
     }
     function formView(p) {
@@ -796,7 +812,7 @@
     if (cats.length) b.appendChild(el('div', { id: 'impView', class: 'imprep', role: 'group' }, [el('span', { class: 'muted', text: t('impByForm') })].concat(rpts.map(function (r) { return viewBtn(r.p, r.text); }), [viewBtn('', t('impByCat'))])));
     function view(v) { d.view = v; d.only = false; d.pick = d.find = ''; draw(); var e = document.querySelector('#impView [data-view="' + v + '"]'); if (e) e.focus({ preventScroll: true }); }
     if (cats.length && d.view) { b.appendChild(formView(d.view)); }
-    else if (cats.length) b.appendChild(el('div', { id: 'impCats' }, [el('div', { class: 'cath hd' }, [el('span', { text: t('category') })].concat(rpts.map(function (r) { return el('span', { text: r.text }); }), [el('span', { text: t('impWo') })]))]
+    else if (cats.length) b.appendChild(el('div', { id: 'impCats', 'data-push': 'cats' }, [el('div', { class: 'cath hd' }, [el('span', { text: t('category') })].concat(rpts.map(function (r) { return el('span', { text: r.text }); }), [el('span', { text: t('impWo') })]))]
       .concat(cats.map(catBox), d.groups.filter(function (g) { return g.on; }).map(function (g) {   // what each part brings into each report
         return el('div', { class: 'cath sum', 'data-sum': g.name }, [el('span', { text: [t('impTotal'), many ? g.name : ''].filter(Boolean).join('　') })].concat(rpts.map(function (r) { return el('b', { 'data-rpt': r.p, text: String(countFor(d, g, r.p).n) }); }), [el('span', {})]));
       }))));
@@ -844,12 +860,20 @@
         pressed = true; setTimeout(settle, 0);
       }, true);
       dlg.addEventListener('focusout', function (e) { var x = e.target; if (!x || (x !== choice && x !== typing)) return; if (x === typing) typing = null; else choice = null; if (!pressed) setTimeout(settle, 0); });
+      /* A click on marked text takes the mark away. The browser does that after the click: by then the text is drawn anew, and marked again. */
+      var onMark = null;
+      dlg.addEventListener('mousedown', function (e) {
+        var s = window.getSelection(); onMark = null;
+        if (e.button || e.detail !== 1 || e.shiftKey || !s.rangeCount || s.isCollapsed || e.target.closest('input, textarea, select, button, summary')) return;
+        if (Array.prototype.some.call(s.getRangeAt(0).getClientRects(), function (r) { return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; })) onMark = [e.clientX, e.clientY];
+      }, true);
+      dlg.addEventListener('mouseup', function (e) { if (onMark && Math.abs(e.clientX - onMark[0]) < 4 && Math.abs(e.clientY - onMark[1]) < 4) window.getSelection().removeAllRanges(); onMark = null; }, true);
       ['mousedown', 'click'].forEach(function (k) { dlg.addEventListener(k, function (e) { if (jumped && e.detail > 1) { e.preventDefault(); e.stopPropagation(); } }, true); });
     }
     if (docs.length && docs.every(function (d) { return d.state === 'saved' || d.state === 'skip' || d.state === 'refused' || d.state === 'fail'; })) { docs = []; cur = null; }
     var S = A.sites && A.sites();   // files still open keep the plant they were read for
-    if (!S) site = ''; else if (!S.pick || !docs.length || S.list.indexOf(site) < 0) site = S.own;
-    if (!busy) want = site;
+    if (!S) site = ''; else if (!S.pick || (dlg.hidden && !docs.length) || S.list.indexOf(site) < 0) site = S.own;   // not hidden: only the language changed
+    if (!busy || !docs.length) want = site;
     dlg.querySelector('h2').textContent = t('loadStd'); $('.pick').textContent = t('impPick'); $('#impSave').textContent = t('impSaveAll'); $('#impClose').textContent = t('impClose');
     show(true); draw();
   }
