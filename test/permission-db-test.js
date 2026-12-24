@@ -153,8 +153,19 @@ const ALL = Object.keys(WHO).concat('stranger', 'anon'), OTHERS = ALL.filter((k)
     await db.exec(read('sql/QMS_SF_05_standards_by_site.sql')); await db.exec("delete from qms_sf_standards where site_code='SF' and ver=4"); r = await as('editor', NEXT('null'), [], true); ok(r.rows[0].ver === 5, '單獨重跑 QMS_SF_05，刪過的版次號還是不重用 ' + JSON.stringify(r));
     await as('supervisor', "delete from qms_sf_standards where site_code='SF' and ver=1", [], true); r = (await db.query("select id, ver, deleted_by, content->'items' i from qms_sf_standards_deleted where site_code='SF' order by ver")).rows;
     ok(r.map((x) => x.ver).join() === '1,2,3,4' && r[0].deleted_by === 'supervisor' && r[3].deleted_by === '' && JSON.stringify(r[0].i) === '[{"n":1}]', '備份記了誰刪的、整份內容 ' + JSON.stringify(r));
-    await db.query('insert into qms_sf_standards select (jsonb_populate_record(null::qms_sf_standards, d.content)).* from qms_sf_standards_deleted d where d.id = $1', [r[0].id]);
+    await db.query('insert into qms_sf_standards select (jsonb_populate_record(null::qms_sf_standards, d.content)).* from qms_sf_standards_deleted d where d.id = $1 and d.ver = $2', [r[0].id, 1]);
     ok((await db.query("select ver, items from qms_sf_standards where site_code='SF' order by ver desc limit 1")).rows.map((x) => x.ver + JSON.stringify(x.items)).join() === '6[{"n":1}]', '照說明用 SQL 放得回去，接在最後面');
+    await as('supervisor', "delete from qms_sf_standards where site_code='SF' and ver=6", [], true); await db.query('insert into qms_sf_standards select (jsonb_populate_record(null::qms_sf_standards, d.content)).* from qms_sf_standards_deleted d where d.id = $1 and d.ver = $2', [r[0].id, 6]); ok(/7</.test(await now()), '放回去又刪掉，還放得回去 ' + await now());
+    // 改自哪一版：永遠指到還在的那一版，更舊的才不會重新生效
+    await wipe(); await db.exec(ROWS); for (const b of [1, 2, 3]) await as('editor', NEXT(b), [], true); r = await as('supervisor', "delete from qms_sf_standards where site_code='SF' and ver in (2,3)", [], true); ok(r.n === 2 && (await now()) === '1<,4<1', '一次刪掉相鄰兩版 ' + await now());
+    for (const more of ['3,4', '3,4,5']) {   // 先刪過 V2 再一次刪好幾版：資料庫處理的順序不一定由小到大
+      await wipe(); await db.exec(ROWS); for (let b = 1; b <= more.split(',').length + 2; b++) await as('editor', NEXT(b), [], true);
+      await as('supervisor', "delete from qms_sf_standards where site_code='SF' and ver=2", [], true); r = await as('supervisor', `delete from qms_sf_standards where site_code='SF' and ver in (${more})`, [], true); ok(r.n === more.split(',').length && (await now()) === '1<,' + (+more.slice(-1) + 1) + '<1', '刪過 V2 再一次刪 V' + more + ' ' + await now());
+    }
+    await wipe(); await db.exec(ROWS); for (const b of [1, 2, 3]) await as('editor', NEXT(b), [], true); await as('supervisor', "delete from qms_sf_standards where site_code='SF' and ver in (2,3)", [], true);
+    await as('supervisor', "delete from qms_sf_standards where site_code='SF' and ver=4", [], true); r = await as('editor', NEXT(4), [], true); ok(r.n === 1 && (await now()) === '1<,5<1', '修改期間原來那版被刪了，存檔時接到更前面 ' + await now());
+    await as('editor', NEXT(99), [], true); await as('editor', NEXT(7), [], true); ok((await now()) === '1<,5<1,6<,7<', '寫還沒有的版次不算 ' + await now());
+    ok(!!(await as('admin', "select qms_sf_standards_live('SF','P1','IQC',1)")).err, '內部用的函式不能直接叫');
     // 降級後馬上不能刪
     await db.query("update qms_profiles set qms_role='editor' where id=$1", [WHO.supervisor.id]); ok((await as('supervisor', 'delete from qms_sf_standards')).n === 0, '降成「修改」後馬上不能刪'); await db.query("update qms_profiles set qms_role='supervisor' where id=$1", [WHO.supervisor.id]);
     await wipe();

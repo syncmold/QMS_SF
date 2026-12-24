@@ -1,10 +1,12 @@
 /*
  * 檢驗標準管理的修改、刪除（standards.html 單獨開，資料在瀏覽器裡，假料號）。誰能做在 test/permission-ui-test.js（畫面）和 test/permission-db-test.js（資料庫）。
- *   NODE_PATH=<有 playwright 的 node_modules> [BROWSER=msedge] [SHOTS=<資料夾>] node qc-report/test/std-edit-test.js
+ *   NODE_PATH=<有 playwright 的 node_modules> [BROWSER=msedge] [SHOTS=<資料夾>] [FONT="Microsoft JhengHei"] node qc-report/test/std-edit-test.js
+ * 字會不會被切掉和字型有關，所以固定用 CI 和 Windows 都有的字寬（Liberation Sans＝Arial）；要量別的字型用 FONT。
  */
 'use strict';
 const path = require('path'), fs = require('fs'), { chromium } = require('playwright');
 const ROOT = path.resolve(__dirname, '..'), HOST = 'http://qc.test/', SHOTS = process.env.SHOTS, SS = require(path.join(ROOT, 'lib/stdstore.js')), TPL = require(path.join(ROOT, 'lib/templates.js'));
+const FONT = process.env.FONT ? '"' + process.env.FONT + '", ' : '"Liberation Sans", Arial, ', page = (p) => { const s = fs.readFileSync(p, 'utf8'), t = s.replace('font: 14px/1.45 ', (m) => m + FONT); if (t === s) throw new Error('找不到字型設定'); return t; };
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript; charset=utf-8' };
 let fails = 0, checks = 0;
 function ok(c, m) { checks++; if (!c) { fails++; console.log('  FAIL ' + m); } }
@@ -22,16 +24,21 @@ console.log('• 哪一版生效');
   eq(use([row(1, 1, { model: 'A' }), row(2, 2, { model: 'B', based_on: 1 })]), '2', '改了機種，舊機種那版不會一起生效');
   eq(use([row(1, 1, { model: 'A' }), row(2, 2, { model: 'B' })]), '2,1', '分別匯入的兩個機種照舊都生效');
   eq(use([row(1, 1, { model: 'A' })]), '1', '改的那版刪掉後，原來的重新生效');
+  eq(use([row(1, 1, { model: 'A' }), row(2, 2, { model: 'A' }), row(3, 3, { model: 'B', based_on: 2 })]), '3', '改了機種，更早被取代的那版也不會回來');
+  eq(use([row(1, 1, { model: 'A' }), row(2, 2, { model: '' }), row(3, 3, { model: 'B', based_on: 2 })]), '3', '沒寫機種的那版取代過全部機種，改了機種也一樣');
+  eq(use([row(1, 1, { model: 'A' }), row(2, 2, { model: 'B' }), row(3, 3, { model: 'C', based_on: 2 })]), '3,1', '別的機種不受影響');
+  eq(use([row(1, 1), row(2, 2, { source_type: 'XLSX', model: 'A' }), row(3, 3, { source_type: 'XLSX', model: 'B', based_on: 2 })]), '3', '工智聯的還是排在 SIP 前面');
 }
 
 async function open(browser, rows, width) {
   const ctx = await browser.newContext({ viewport: { width: width || 1440, height: 900 } }), errors = [], said = []; let answer = true;
-  await ctx.route('**/*', (r) => { const u = new URL(r.request().url()), p = path.join(ROOT, decodeURIComponent(u.pathname)); return u.origin + '/' === HOST && p.startsWith(ROOT) && fs.existsSync(p) && fs.statSync(p).isFile() ? r.fulfill({ path: p, contentType: TYPES[path.extname(p)] || 'application/octet-stream' }) : r.fulfill({ status: 404, body: '' }); });
+  await ctx.route('**/*', (r) => { const u = new URL(r.request().url()), p = path.join(ROOT, decodeURIComponent(u.pathname)); return u.origin + '/' === HOST && p.startsWith(ROOT) && fs.existsSync(p) && fs.statSync(p).isFile() ? r.fulfill(Object.assign(/standards\.html$/.test(p) ? { body: page(p) } : { path: p }, { contentType: TYPES[path.extname(p)] || 'application/octet-stream' })) : r.fulfill({ status: 404, body: '' }); });
   await ctx.addInitScript((rows) => { if (!localStorage.getItem('qc.standards')) localStorage.setItem('qc.standards', JSON.stringify(rows)); }, rows);
   const p = await ctx.newPage(); p.setDefaultTimeout(8000); p.on('pageerror', (e) => errors.push(String(e.stack || e))); p.on('dialog', (d) => { said.push(d.message()); answer ? d.accept() : d.dismiss(); });
   await p.goto(HOST + 'standards.html'); await p.waitForFunction(() => window.QcStdPage && QcStdPage.state.ready);
   const x = { ctx, p, errors, said, say: (v) => { answer = v; }, all: () => p.evaluate(() => JSON.parse(localStorage.getItem('qc.standards'))), toast: () => p.innerText('#toast'), cell: (n, k) => p.locator(`#items tr[data-row="${n}"] [data-k="${k}"]`), shot: (n) => SHOTS && p.screenshot({ path: path.join(SHOTS, n + '.png'), fullPage: true }) };
   x.detail = async () => { await p.click('#stds tr[data-key] button.link'); await p.waitForFunction(() => document.querySelectorAll('#items tr').length > 1); };
+  x.del = async () => { await p.click('#btnDel'); await p.waitForFunction(() => !QcStdPage.state.saving); };   // 先重讀清單才問
   x.edit = async () => { await x.detail(); await p.click('#btnEdit'); };
   x.end = async (m) => { ok(!errors.length, m + ' 頁面錯誤 ' + errors.slice(0, 2)); await ctx.close(); };
   return x;
@@ -96,6 +103,41 @@ async function leaving(browser) {
   x.say(true); await p.click('#edSave'); await p.waitForFunction(() => !QcStdPage.state.edit && !QcStdPage.state.saving); eq((await x.all()).map((r) => r.ver + '<' + (r.based_on || '')), ['1<', '2<', '3<1'], '選是就存成 V3'); await x.end('離開');
 }
 
+/* 審查時找到的：畫面說的和實際存的、刪的要一樣 */
+async function careful(browser) {
+  console.log('• 畫面說的和做的一樣');
+  const done = (p) => p.waitForFunction(() => !QcStdPage.state.edit && !QcStdPage.state.saving), last = async (x) => (await x.all()).slice(-1)[0], first = '#stds tr[data-key] button.link';
+  // 修改中切到別頁再回來，取消後刪除：說的還是真的要刪的那一版
+  let x = await open(browser, [row(1, 1), row(2, 2, { based_on: 1 })]), { p, cell } = x; await x.edit(); await p.evaluate(() => QcStdPage.reload()); await p.click('#edCancel'); eq(await p.locator('#vers tr.cur').count(), 1, '取消後，版本表還標著目前這一版');
+  x.say(false); await x.del(); ok(/改用 V1/.test(x.said.pop()), '刪除前說會改用 V1'); await x.end('重讀後刪除');
+  // 打字途中變一下量測／打勾，指定過的欄位不會不見
+  x = await open(browser, [row(1, 1, { items: ITEMS.concat(quant(5, '尺寸檢驗', '寬度', 0.1, 0.5, { unit: '', place: 'func' })) })]); ({ p, cell } = x); await x.edit();
+  await cell(3, 'lsl').fill('5'); await cell(3, 'lsl').fill(''); await cell(4, 'lsl').fill(''); await cell(4, 'usl').fill(''); await cell(4, 'usl').fill('0.60'); eq([await cell(3, 'place').inputValue(), await cell(4, 'place').inputValue()], ['appear.a2', 'func'], '打字途中，指定的欄位還在');
+  await p.click('#edSave'); await done(p); eq((await last(x)).items.slice(3).map((i) => i.kind + ' ' + i.place), ['qual appear.a2', 'quant func'], '存進去的欄位也沒變');
+  await p.click('#btnEdit'); await cell(3, 'unit').fill('mm'); await cell(3, 'usl').fill('1'); await p.click('#edSave'); await done(p); const turned = (await last(x)).items[3]; eq([turned.kind, turned.place], ['quant', undefined], '真的改成量測，打勾的格子就不留'); await x.end('指定欄位');
+  // 只改一邊，另一邊的小數不動（SIP 的 ±% 會有六位小數，畫面只顯示四位）
+  x = await open(browser, [row(1, 1, { items: [quant(1, '重量', '重量', 0.11305, 0.12495, { unit: 'kg', decimals: 4, nominal: 0.119 })] })]); ({ p, cell } = x); await x.edit(); await cell(0, 'lsl').fill('0.1'); await p.click('#edSave'); await done(p); const w = (await last(x)).items[0]; eq([w.lsl, w.usl], [0.1, 0.12495], '沒動到的上限不會被四捨五入'); await x.end('小數');
+  // 球標：畫面上寫的欄位就是存進去的欄位
+  const gap = (n, no) => quant(n, '尺寸檢驗', no + ' 前蓋/後蓋', 0, 0.5, { no, nominal: null }); x = await open(browser, [row(1, 1, { items: [gap(1, '②A'), gap(2, '⑤A'), gap(3, '⑥A')] })]); ({ p, cell } = x); await x.edit();
+  await cell(0, 'name').fill('③A 前蓋/後蓋'); await cell(1, 'name').fill('前蓋/後蓋'); await cell(2, 'usl').fill('0.6'); const said = await p.locator('#items [data-k="place"]').evaluateAll((l) => l.map((e) => e.selectedOptions[0].text.replace('（自動）', ''))); await p.click('#edSave'); await done(p);
+  let saved = (await last(x)).items; eq(saved.map((i) => i.no), ['③A', '', '⑥A'], '球標跟著名稱改'); eq(await p.locator('#items td[data-place]').allInnerTexts(), said, '畫面上的報告欄位和存進去的一樣'); ok(/GAP/.test(said[0]) && !/GAP/.test(said[1]), '拿掉球標的不算 GAP ' + said); await x.end('球標');
+  // 抽樣：沒寫的向別版借，寫明是哪一版；沒動就不抄，只改一格也帶整組
+  const lend = [row(1, 1), row(2, 2, { source_type: 'XLSX', sampling: null })], pick = '#stds tr[data-key] button.link'; x = await open(browser, lend); ({ p, cell } = x); await x.detail(); ok(/S-4 · MA 0\.4 · MI 0\.65（文件沒有寫，用 V1 的）/.test(await p.innerText('#vMeta')), '寫明抽樣是借用的 ' + await p.innerText('#vMeta'));
+  x.say(false); await p.click('#vers button.link >> text="V1"'); await x.del(); ok(/還是 V2[^]*抽樣計劃也會變：Z1\.4 · S-4 · MA 0\.4 · MI 0\.65 \(V1\) → 系統預設值/.test(x.said[x.said.length - 1]), '刪掉借出抽樣的那版會說 ' + x.said.pop()); x.say(true); await p.click('#vers button.link >> text="V2"');
+  await p.click('#btnEdit'); eq([await p.inputValue('[data-k="level"]'), await p.inputValue('[data-k="MA"]'), await p.inputValue('[data-k="MI"]')], ['S-4', '0.4', '0.65'], '修改時看到的是現在用的抽樣'); await cell(0, 'name').fill('① 寬'); await p.click('#edSave'); await done(p); eq((await last(x)).sampling, null, '沒動抽樣就不抄');
+  await p.click('#btnEdit'); await p.selectOption('[data-k="MI"]', '1'); await p.click('#edSave'); await done(p); eq((await last(x)).sampling, { plan: 'Z1.4', level: 'S-4', MA: 0.4, MI: 1, CR: 0 }, '只改 MI，水準和 MA 照舊'); await x.end('借用抽樣');
+  x = await open(browser, [row(1, 1, { sampling: null })]); ({ p } = x); await x.edit(); await p.selectOption('[data-k="MI"]', '1'); await p.click('#edSave'); ok(/檢驗水準/.test(await x.toast()) && (await x.all()).length === 1, '哪一版都沒有抽樣：填了 MI 就要選水準 ' + await x.toast()); await p.selectOption('[data-k="level"]', 'II'); await p.click('#edSave'); await done(p); eq((await last(x)).sampling, { plan: '', level: 'II', MA: null, MI: 1 }, '選了水準就能存'); ok(!/null/.test(await p.innerText('#vMeta')), '沒寫的不會顯示 null'); await x.end('沒有抽樣');
+  // 修改期間，別人改了同一版、或把它刪了
+  const put = (x, f) => x.p.evaluate(([s]) => { const a = JSON.parse(localStorage.getItem('qc.standards')); localStorage.setItem('qc.standards', JSON.stringify(eval(s)(a))); }, [String(f)]);
+  x = await open(browser, [row(1, 1)]); ({ p, cell } = x); await x.edit(); await cell(0, 'name').fill('我改的'); await put(x, (a) => a.concat(Object.assign({}, a[0], { id: 2, ver: 2, based_on: 1, model: 'M98' }))); await p.click('#edSave'); await done(p); ok(/有人已經存了 V2/.test(x.said.pop()), '會問'); eq((await x.all()).map((r) => r.ver + '<' + (r.based_on || '')), ['1<', '2<1', '3<2'], '接在對方那版後面，兩個機種不會一起生效'); eq(await p.locator('#vers .badge.on').count(), 1, '只有一版生效'); await x.end('同時改');
+  x = await open(browser, [row(1, 1), row(2, 2, { based_on: 1 })]); ({ p, cell } = x); await x.edit(); await cell(0, 'name').fill('我改的'); await put(x, (a) => a.filter((r) => r.ver !== 2)); x.say(false); await p.click('#edSave'); await p.waitForFunction(() => !QcStdPage.state.saving); ok(/V2 已經被刪掉/.test(x.said.pop()) && (await x.all()).length === 1 && await cell(0, 'name').inputValue() === '我改的', '正在改的那版被刪了會問，選否不存');
+  x.say(true); await p.click('#edCancel'); await p.waitForFunction(() => document.querySelectorAll('#vers .badge').length === 1); ok(/^V1$/.test(await p.innerText('#vers tr.cur td:first-child')), '取消後回到還在的那一版'); await x.end('被刪了');
+  x = await open(browser, [row(1, 1)]); ({ p, cell } = x); await x.edit(); await cell(0, 'name').fill('我改的'); await put(x, (a) => a.concat(Object.assign({}, a[0], { id: 2, ver: 2, based_on: 1 }))); x.say(false); await p.click('#edSave'); await p.waitForFunction(() => !QcStdPage.state.saving); x.say(true); await p.click('#edCancel'); await p.waitForFunction(() => document.querySelectorAll('#vers .badge').length === 2); ok(/生效中/.test(await p.innerText('#vers tr:nth-child(2)')) && /保留/.test(await p.innerText('#vers tr:nth-child(3)')), '選否再取消，看得到別人存的那一版 ' + await p.innerText('#vers')); await x.end('選否再取消');
+  // 開著舊版時，別人把生效的那版刪了：刪除前說的是現在的情況
+  x = await open(browser, [row(1, 1), row(2, 2, { based_on: 1 })]); ({ p } = x); await x.detail(); await p.click('#vers button.link >> text="V1"'); await put(x, (a) => a.filter((r) => r.ver !== 2)); x.say(false); await x.del(); ok(/V1？[^]*最後一版/.test(x.said.pop()) && (await x.all()).length === 1, '別人刪了另一版，剩這版：提醒是最後一版'); ok(await p.isVisible('#btnDel') && !(await p.isDisabled('#btnDel')) && await p.locator('#items tr').count() > 1, '選否之後還能操作，項目還在');
+  await put(x, () => []); x.said.length = 0; await x.del(); ok(!x.said.length && /V1 已經被別人刪掉了/.test(await x.toast()) && await p.isVisible('#list'), '已經被刪的不再問，直接說明 ' + await x.toast()); await x.end('刪除前重讀');
+}
+
 /* 每種語言、常用寬度：選單裡的字和數字放得下，表格不用左右捲。828、1008、1168＝視窗 1100、1280、1440 時嵌在 QMS 裡的寬度 */
 async function fits(browser) {
   console.log('• 字不被切掉、不用左右捲');
@@ -119,16 +161,16 @@ async function remove(browser) {
   console.log('• 刪除一版');
   const x = await open(browser, [row(1, 1), row(2, 2, { based_on: 1 }), row(3, 3, { based_on: 2 }), row(4, 1, { process: 'OQC' })]), { p } = x, vers = () => p.locator('#vers td:first-child').allInnerTexts();
   const key = '#stds tr[data-key$="|FQC"] button.link'; await p.click(key); await p.waitForFunction(() => document.querySelectorAll('#items tr').length > 1);
-  x.say(false); await p.click('#btnDel'); ok(/SAS\.0991002\.11GN.*V3.*已送出的報告不會變[^]*改用 V2/.test(x.said.pop()) && (await x.all()).length === 4, '先問，寫清楚刪哪一版、之後用哪一版；選否不刪');
-  x.say(true); await p.click('#vers button.link >> text="V1"'); await p.click('#btnDel'); await p.waitForFunction(() => document.querySelectorAll('#vers .badge').length === 2); ok(/還是 V3/.test(x.said.pop()), '刪舊版：生效的不變'); eq(await vers(), ['V3', 'V2'], '剩兩版');
-  await p.click('#btnDel'); await p.waitForFunction(() => document.querySelectorAll('#vers .badge').length === 1); eq(await vers(), ['V2'], '刪掉生效的，換前一版'); ok((await p.locator('#vers .badge.on').count()) === 1 && /已刪除 V3/.test(await x.toast()), 'V2 生效中'); await x.shot('7_deleted');
-  await p.click('#btnDel'); await p.waitForFunction(() => !QcStdPage.state.open); ok(/最後一版[^]*不能送出/.test(x.said.pop()), '最後一版會提醒報告不能送出'); ok(await p.isVisible('#list') && (await p.locator(key).count()) === 0 && (await p.locator('#stds tr[data-key]').count()) === 1, '回到清單，別的報告還在');
+  x.say(false); await x.del(); ok(/SAS\.0991002\.11GN.*V3.*已送出的報告不會變[^]*改用 V2/.test(x.said.pop()) && (await x.all()).length === 4, '先問，寫清楚刪哪一版、之後用哪一版；選否不刪');
+  x.say(true); await p.click('#vers button.link >> text="V1"'); await x.del(); await p.waitForFunction(() => document.querySelectorAll('#vers .badge').length === 2); ok(/還是 V3/.test(x.said.pop()), '刪舊版：生效的不變'); eq(await vers(), ['V3', 'V2'], '剩兩版');
+  await x.del(); await p.waitForFunction(() => document.querySelectorAll('#vers .badge').length === 1); eq(await vers(), ['V2'], '刪掉生效的，換前一版'); ok((await p.locator('#vers .badge.on').count()) === 1 && /已刪除 V3/.test(await x.toast()), 'V2 生效中'); await x.shot('7_deleted');
+  await x.del(); await p.waitForFunction(() => !QcStdPage.state.open); ok(/最後一版[^]*不能送出/.test(x.said.pop()), '最後一版會提醒報告不能送出'); ok(await p.isVisible('#list') && (await p.locator(key).count()) === 0 && (await p.locator('#stds tr[data-key]').count()) === 1, '回到清單，別的報告還在');
   await x.end('刪除');
 }
 
 (async () => {
   const browser = await chromium.launch(process.env.BROWSER ? { channel: process.env.BROWSER } : {});
-  for (const f of [change, fields, leaving, remove, fits]) await f(browser).catch((e) => { fails++; console.log('  CRASH ' + f.name, e.stack); });
+  for (const f of [change, fields, leaving, remove, careful, fits]) await f(browser).catch((e) => { fails++; console.log('  CRASH ' + f.name, e.stack); });
   await browser.close();
   console.log((fails ? 'FAILED ' : 'PASSED ') + (checks - fails) + '/' + checks); process.exit(fails ? 1 : 0);
 })();

@@ -18,7 +18,7 @@ async function open(browser, session, stds) {
       const at = u.pathname.replace('/rest/v1/', ''), get = q.method() === 'GET';
       if (!get) writes.push(q.method() + ' ' + at);
       if (stds && at === 'qms_site_config' && get) return json([['SF', '蘇州'], ['GT', '觀音'], ['SH', '上海']].map(([code, name], i) => ({ code, name, active: true, sort_order: i })));
-      if (stds && at === 'qms_sf_standards') { if (stds.slow) await new Promise((r) => setTimeout(r, stds.slow)); return json(stds(u.searchParams, get || q.method() === 'DELETE' ? null : q.postDataJSON(), q.method())); }
+      if (stds && at === 'qms_sf_standards') { /* 回的是發問當時的內容 */ const ms = stds.slow, no = stds.fail && stds.fail(q.method()), a = JSON.parse(JSON.stringify(no ? { message: 'x' } : stds(u.searchParams, get || q.method() === 'DELETE' ? null : q.postDataJSON(), q.method()))); if (ms) await new Promise((r) => setTimeout(r, ms)); return json(a, no ? 403 : 200); }
       return json([]);
     }
     if (u.origin + '/' !== HOST) return r.abort();
@@ -100,14 +100,14 @@ async function admin(browser) {
 const SITES = ['SF', 'GT', 'SH'];
 function fakeStds(sees) {
   const row = (id, site_code, part_name, source_type) => ({ id, site_code, partno: 'P-1', process: 'IQC', ver: 1, source_type, source_file: site_code + '.pdf', doc_no: '', doc_rev: 'A', model: '', part_kind: 'FG', part_name, sampling: null, created_by: 'x', created_at: '2026-12-22T00:00:00Z', items: [{ seq: 1, group: '外觀', name: site_code + ' 的項目', kind: 'qual', cls: 'MI', method: '', unit: '', flags: [] }] });
-  const db = [row(1, 'SF', '蘇州標準', 'XLSX'), row(2, 'GT', '觀音標準', 'SIP'), row(3, 'SH', '上海標準', 'SIP')], asked = [], posted = [], deleted = [];
+  const db = [row(1, 'SF', '蘇州標準', 'XLSX'), row(2, 'GT', '觀音標準', 'SIP'), row(3, 'SH', '上海標準', 'SIP')], asked = [], posted = [], sent = [], deleted = [];   // sent：網頁送出的原文；posted：存好的樣子
   const f = (q, body, method) => {
     if (method === 'DELETE') { const i = f.refuse ? -1 : db.findIndex((x) => 'eq.' + x.id === q.get('id')); if (i < 0) return []; deleted.push(db[i]); return db.splice(i, 1).map((x) => ({ id: x.id })); }
-    if (body) { const add = body.map((r, i) => Object.assign({}, r, { id: 100 + db.length + i, ver: 1 + db.filter((x) => x.site_code === r.site_code && x.partno === r.partno && x.process === r.process).length, created_at: '2026-12-22T01:00:00Z' })); posted.push(...add); db.push(...add); return add; }
+    if (body) { sent.push(...body); const add = body.map((r, i) => Object.assign({}, r, { id: 100 + db.length + i, ver: 1 + db.filter((x) => x.site_code === r.site_code && x.partno === r.partno && x.process === r.process).length, created_at: '2026-12-22T01:00:00Z' })); posted.push(...add); db.push(...add); return add; }
     asked.push(String(q)); const eq = (k) => (q.get(k) || '').replace(/^eq\./, ''), ids = (q.get('id') || '').replace(/^in\.\(|\)$/g, '').split(',').filter(Boolean).map(Number), nos = /^in\./.test(q.get('partno') || '') ? q.get('partno') : '';
     return +q.get('offset') ? [] : db.filter((x) => sees.includes(x.site_code) && (!eq('site_code') || x.site_code === eq('site_code')) && (nos ? nos.includes('"' + x.partno + '"') : !eq('partno') || x.partno === eq('partno')) && (!eq('process') || x.process === eq('process')) && (!ids.length || ids.includes(x.id)));
   };
-  return Object.assign(f, { asked, posted, deleted });
+  return Object.assign(f, { asked, posted, sent, deleted, db });
 }
 // 匯入畫面放一份讀好的檔案
 const putDoc = (f, file, no) => f.evaluate(([file, no]) => { QcStdImport.state().docs.push({ file, type: 'SIP', state: 'ok', noted: true, procs: ['IQC'], groups: [{ name: 'g', on: true, nos: no, all: [], kind: 'FG' }], doc: { file, docNo: 'D', rev: 'B', model: '', name: 'n', sampling: null, warnings: [], notes: [], items: [{ on: true, no: '', page: '1', fig: null, group: '外觀', name: '新項目', spec: '', unit: '', cls: 'MI', method: 'x', kind: 'qual', samp: '', flags: [], applies: ['g'] }] } }); }, [file, no || 'P-1']);
@@ -191,11 +191,47 @@ async function editDelete(browser) {
   db.slow = 800; await p.click('#std-bar button >> text="儲存"'); await f.waitForFunction(() => !QcStdPage.state.edit);
   // 已經存好、清單還在重讀：底部按鈕馬上收起來，這時再按什麼都不會多做
   const again = await f.evaluate(() => { const was = QcStdPage.state.saving; ['edSave', 'btnEdit', 'btnDel'].forEach((k) => document.getElementById(k).dispatchEvent(new MouseEvent('click'))); return [was, !!QcStdPage.state.edit]; }); ok(again.join() === 'true,false' && (await bar()).length === 0, '重讀清單時不能再按 ' + again); await f.waitForFunction(() => !QcStdPage.state.saving); db.slow = 0; const n = db.posted[0];
-  ok(db.posted.length === 1 && n.site_code === 'SH' && n.based_on === 1 && n.ver === 2 && n.items[0].name === '改過的名稱' && !('id' in n && n.id === 3), '存成本廠的新一版 ' + JSON.stringify(n));
+  ok(db.posted.length === 1 && n.site_code === 'SH' && n.based_on === 1 && n.ver === 2 && n.items[0].name === '改過的名稱' && !('id' in db.sent[0]) && !('ver' in db.sent[0]), '存成本廠的新一版，編號和版次由資料庫給 ' + JSON.stringify(db.sent[0]));
   // 資料庫擋下（例：角色剛被降級）：不會報錯，只是 0 筆
-  db.refuse = true; await f.click('#btnDel'); await p.waitForTimeout(300); ok(/「刪除」以上/.test(await f.innerText('#toast')) && await f.isVisible('#btnDel') && !(await f.isDisabled('#btnDel')), '資料庫擋下時說明原因 ' + await f.innerText('#toast'));
+  db.refuse = true; await f.click('#btnDel'); await f.waitForFunction(() => !QcStdPage.state.saving); ok(/「刪除」以上/.test(await f.innerText('#toast')) && await f.isVisible('#btnDel') && !(await f.isDisabled('#btnDel')), '資料庫擋下時說明原因 ' + await f.innerText('#toast'));
   db.refuse = false; await f.click('#btnDel'); await f.waitForFunction(() => document.querySelectorAll('#vers .badge').length === 1); ok(db.deleted.length === 1 && db.deleted[0].ver === 2 && /改用 V1/.test(x.said[x.said.length - 1]), '刪掉剛存的那版 ' + x.said.slice(-1));
   ok(!x.errors.length, '頁面錯誤 ' + x.errors.slice(0, 2)); await x.ctx.close();
+}
+// 網路、同事、換人登入：畫面說的要和實際一樣
+async function editTrouble(browser) {
+  const db = fakeStds(['SH', 'GT']), x = await open(browser, who('supervisor', { viewSites: ['GT'] }), db), p = x.page, f = await x.std(), toast = () => f.innerText('#toast'), idle = () => f.waitForFunction(() => !QcStdPage.state.saving), saveBtn = '#std-bar button >> text="儲存"', name = '[data-k="name"]';
+  await f.click('tr[data-site="SH"]'); await f.waitForSelector('#btnEdit:not([hidden])'); await f.click('#btnEdit'); await f.fill(name, '第一次改');
+  // 存不進去：說的是標準，不是報告；打的字還在
+  db.fail = (m) => m === 'POST'; await p.click(saveBtn); await idle(); ok(/沒有存到。修改的內容還在/.test(await toast()) && (await f.inputValue(name)) === '第一次改', '存檔失敗的說明 ' + await toast()); db.fail = null;
+  // 儲存途中不能再打字，不然打的字會不見
+  db.slow = 500; db.fail = (m) => m === 'GET' && db.sent.length > 0; await p.click(saveBtn); await f.waitForFunction(() => QcStdPage.state.saving); ok(await f.evaluate(() => { const e = document.querySelector('[data-k="name"]'); e.focus(); return !!e.closest('[inert]') && document.activeElement !== e; }), '儲存途中欄位鎖住');
+  // 存好了、清單重讀失敗：畫面還是新的一版，並說讀不到
+  await idle(); db.slow = 0;
+  ok(db.db.length === 4 && /V2/.test(await f.innerText('#vers tr.cur')) && (await f.locator('#vers .badge.on').count()) === 1 && await f.isVisible('#err') && await f.evaluate(() => !document.querySelector('#items').inert), '存好但重讀失敗，畫面是新的一版，看得到錯誤 ' + await f.innerText('#vers'));
+  await f.click('#btnDel'); await idle(); ok(!db.deleted.length && /刪除失敗/.test(await toast()), '讀不到清單就不刪 ' + await toast());
+  db.fail = (m) => m === 'GET' && db.deleted.length > 0; await f.click('#btnDel'); await idle(); ok(db.deleted.length === 1 && (await f.locator('#vers .badge').count()) === 1 && /V1/.test(await f.innerText('#vers tr.cur')), '刪好但重讀失敗，刪掉的那版不再顯示 ' + await f.innerText('#vers'));
+  // 修改中讀不到清單：不叫人重新整理，不然打的字會不見
+  await f.click('#btnEdit'); await f.evaluate(() => QcStdPage.reload()); ok(!(await f.isVisible('#err')), '修改中不顯示「請重新整理」'); await f.click('#edCancel', { force: true }).catch(() => {}); await f.evaluate(() => { const b = document.getElementById('edCancel'); if (QcStdPage.state.edit) b.dispatchEvent(new MouseEvent('click')); }); await f.waitForFunction(() => !document.getElementById('err').hidden); ok(true, '取消後才顯示'); db.fail = null; await f.evaluate(() => QcStdPage.reload());
+  // 存檔前發出、存好後才回來的舊清單，不會蓋掉剛存的
+  await f.click('#btnEdit'); await f.fill(name, '比較快的'); db.slow = 1500; const old = f.evaluate(() => QcStdPage.reload()); await p.waitForTimeout(100); db.slow = 0; await p.click(saveBtn); await f.waitForFunction(() => !QcStdPage.state.edit && !QcStdPage.state.saving); await old; ok(/V2/.test(await f.innerText('#vers tr.cur')) && /比較快的/.test(await f.innerText('#items')), '晚到的舊清單不會蓋掉剛存的 ' + await f.innerText('#vers tr.cur'));
+  await f.click('#btnDel'); await idle();
+  // 同事先刪了：說已經刪掉，不說沒有權限，畫面跟著更新
+  await f.click('#btnEdit'); await f.fill(name, '第二次改'); await p.click(saveBtn); await f.waitForFunction(() => !QcStdPage.state.edit && !QcStdPage.state.saving); ok(!(await f.isVisible('#err')), '讀得到之後錯誤就收起來'); db.db.pop(); x.said.length = 0; await f.click('#btnDel'); await idle(); ok(!x.said.length && /V2 已經被別人刪掉了/.test(await toast()) && (await f.locator('#vers .badge').count()) === 1, '同事先刪了 ' + await toast());
+  // 匯入後刪掉，同一個檔可以再選；沒刪的不會重讀
+  await f.click('#btnBack'); await f.click('#btnStd'); await f.waitForFunction(() => document.body.classList.contains('importing')); await putDoc(f, 'again.pdf', 'P-7'); await f.evaluate(() => { const b = document.getElementById('impSave'); b.disabled = false; b.click(); }); await f.waitForFunction(() => QcStdImport.state().docs.some((d) => d.state === 'saved')); await putDoc(f, 'open.pdf', 'P-8');
+  await f.click('#impFiles tr:has-text("again.pdf")');
+  const files = () => f.evaluate(() => QcStdImport.state().docs.map((d) => d.file).join()); await f.evaluate(() => document.getElementById('impClose').click()); ok((await files()) === 'again.pdf,open.pdf', '兩個檔都在 ' + await files());
+  await f.click('tr[data-key="P-7|IQC"]'); await f.waitForSelector('#btnDel:not([hidden])'); await f.click('#btnDel'); await f.waitForFunction(() => !QcStdPage.state.open && !QcStdPage.state.saving); ok((await files()) === 'open.pdf', '刪掉後那個檔可以再選 ' + await files()); ok(await f.evaluate(() => (QcStdImport.state().cur || {}).file) === 'open.pdf', '匯入畫面停在還沒處理的檔');
+  // 登入逾時後換別人登入：看不到前一個人改到一半的內容；同一個人就留著
+  await f.click('tr[data-site="SH"]'); await f.waitForSelector('#btnEdit:not([hidden])'); await f.click('#btnEdit'); await f.fill(name, '前一個人打的'); await f.evaluate(() => QcStdPage.reload()); ok((await f.inputValue(name)) === '前一個人打的', '同一個人，打的字還在');
+  const late = () => p.evaluate(() => { const s = JSON.parse(sessionStorage.getItem('qms_session')); s.loginAt = new Date(Date.now() - 9 * 3600e3).toISOString(); sessionStorage.setItem('qms_session', JSON.stringify(s)); return checkSessionTimeout(); });
+  const enter = async (nameOf, site_code, qms_role) => { ok(await late() && await p.isVisible('#login-screen'), '逾時，回到登入畫面'); await p.evaluate(([name, site_code, qms_role]) => qmsEnterInternal({ ok: true, token: 'x', refresh: 'y', uid: 'u', mustChange: false, profile: { name, email: name + '@t', site_code, qms_role } }, name + '@t', true), [nameOf, site_code, qms_role]); await p.waitForTimeout(600); };
+  await enter('測試品檢', 'SH', 'supervisor'); ok((await f.inputValue(name)) === '前一個人打的', '逾時後同一個人再登入，打的字還在');
+  await enter('另一個人', 'GT', 'editor'); ok(await f.isVisible('#list') && !(await f.isVisible('#detail')) && (await p.locator('#std-bar button').count()) === 0 && !/前一個人打的/.test(await f.evaluate(() => JSON.stringify(QcStdPage.state.edit))), '換人登入就回到清單');
+  await f.click('tr[data-site="GT"]'); await f.waitForSelector('#btnEdit:not([hidden])'); await f.click('#btnEdit'); await f.fill(name, '又一個人打的'); await enter('檢驗員', 'GT', 'inspector'); ok(!(await p.isVisible('#tab-std')) && await p.isVisible('#main-page') && await p.evaluate(() => document.getElementById('tab-fai').classList.contains('active')) && await f.evaluate(() => !QcStdPage.state.edit), '沒有這一頁的人回到首頁');
+  ok(!x.errors.length, '頁面錯誤 ' + x.errors.slice(0, 2)); await x.ctx.close();
+  // 發布前就開著的 QMS 頁，配上新的管理頁：看得到內容，沒有修改、刪除
+  const y = await open(browser, who('supervisor'), fakeStds(['SH'])); await y.page.evaluate(() => { delete QSF_HOST.canEditStd; delete QSF_HOST.canDeleteStd; }); const g = await y.std(); await g.click('tr[data-site="SH"]'); await g.waitForFunction(() => /SH 的項目/.test(document.getElementById('items').innerText)); ok(!(await g.isVisible('#btnEdit')) && !(await g.isVisible('#btnDel')) && !y.errors.length, '舊的 QMS 頁也看得到內容 ' + y.errors.slice(0, 1)); await y.ctx.close();
 }
 async function noPlant(browser) {
   const db = fakeStds(SITES), x = await open(browser, who('admin', { isAdmin: true, site: '__admin__' }), db), p = x.page, f = await x.std();
@@ -208,7 +244,7 @@ async function noPlant(browser) {
   const browser = await chromium.launch(process.env.BROWSER ? { channel: process.env.BROWSER } : {});
   const run = (f) => f(browser).catch((e) => { fails++; console.log('  CRASH ' + f.name, e.stack); });
   await Promise.all([ordinary, importer, login, admin, bySite].map(run));
-  await run(viewer); await run(editDelete);
+  await run(viewer); await run(editDelete); await run(editTrouble);
   await browser.close();
   console.log((fails ? 'FAILED ' : 'PASSED ') + (checks - fails) + '/' + checks); process.exit(fails ? 1 : 0);
 })();

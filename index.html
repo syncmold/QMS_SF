@@ -11417,6 +11417,7 @@ function enterSystem(site, userName, userKey, extra) {
     // 🔐 _2CODE：登入後重新拉雲端記錄（否則只看得到登入後新建的那筆）
     sbPostLoginRefresh();
     if (typeof sfEnsure === 'function') sfEnsure();
+    if (typeof stdRelogin === 'function') stdRelogin();
     // 備份提醒：只對 Admin 和全部權限顯示（修正 v102：移除重複的 role 宣告）
     if (isAdmin() || role === 'admin') {
       setTimeout(checkBackupReminder, 2000);
@@ -15092,6 +15093,12 @@ function stdEnsure() {
   const fr = document.createElement('iframe'), bar = document.createElement('div');
   fr.id = 'std-frame'; fr.title = 'Inspection standards'; fr.setAttribute('scrolling', 'no'); fr.src = 'qc-report/standards.html?embed=1'; bar.id = 'std-bar';
   document.getElementById('tab-std').append(fr, bar);
+}
+// 登入逾時不會重開頁面，檢驗標準管理會停在前一個人的畫面：換人登入就清掉（同一個人，打到一半的還在），沒有這一頁的人回到首頁
+function stdRelogin() {
+  const p = stdPage(); if (!p) return;
+  if (document.getElementById('tab-std').classList.contains('active') && !qmsAllowedTabs().includes('std')) switchTab('fai');
+  p.reload();
 }
 function stdLang() { const p = stdPage(); if (p) p.setLang(QSF_HOST.lang()); }
 window.addEventListener('load', () => { try { sfEnsure(); } catch (e) { console.warn('sf', e); } if (document.getElementById('tab-std').classList.contains('active')) stdEnsure(); });
