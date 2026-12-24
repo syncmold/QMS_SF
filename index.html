@@ -2707,7 +2707,7 @@ html:has(#main-page.qs-tab-fai #tab-fai.sf-on) { scroll-padding-top: calc(var(--
 
   </div><!-- end tab-mgr -->
 
-  <!-- ══ 檢驗標準管理（蘇州報告）：qc-report/standards.html，只給系統管理員 ══ -->
+  <!-- ══ 檢驗標準管理（蘇州報告）：qc-report/standards.html，誰看得到見 qmsAllowedTabs() ══ -->
   <div class="tab-pane" id="tab-std"></div>
 
   <!-- ══ TAB 5：系統設定 ══ -->
@@ -10704,12 +10704,12 @@ async function sbAuthLogin(email, password) {
   }
 }
 
-// QMS_SF：登入時問資料庫一次「是不是系統管理員」（名單在 qms_sf_sysadmins）。問不到就當不是；真正擋寫入的是資料庫規則
-async function sfAskSysAdmin(token) {
+// QMS_SF：登入時問資料庫一次本人在不在名單上：系統管理員（qms_sf_sysadmins）、只能看檢驗標準的人（qms_sf_std_viewers）。問不到就當不在；真正擋寫入的是資料庫規則
+async function sfAskList(fn, token) {
   try {
-    const r = await fetch(SUPABASE_URL + '/rest/v1/rpc/qms_sf_is_sysadmin', { method: 'POST', headers: { 'apikey': SUPABASE_KEY, 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' }, body: '{}' });
+    const r = await fetch(SUPABASE_URL + '/rest/v1/rpc/' + fn, { method: 'POST', headers: { 'apikey': SUPABASE_KEY, 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' }, body: '{}' });
     return r.ok && (await r.json()) === true;
-  } catch (e) { console.warn('系統管理員名單讀不到:', e && e.message); return false; }
+  } catch (e) { console.warn('名單讀不到:', fn, e && e.message); return false; }
 }
 // V174：以「已取得的通行證」完成登入檢查（本箱密碼登入與 SyncHub 代驗登入共用）
 async function sbAuthAfterToken(token, refresh, uid, mustChange, ssoChecked) {   // V190：ssoChecked＝代驗後端已判斷過 OMS 授權
@@ -10766,7 +10766,7 @@ async function sbAuthAfterToken(token, refresh, uid, mustChange, ssoChecked) {  
         if (!g.allowed) return { ok: false, msg: g.msg };
       }
     }
-    profile.sfSysAdmin = await sfAskSysAdmin(token);
+    [profile.sfSysAdmin, profile.sfStdView] = await Promise.all(['qms_sf_is_sysadmin', 'qms_sf_is_std_viewer'].map(fn => sfAskList(fn, token)));
     return { ok: true, token, refresh, uid, profile, mustChange: mustChange === true };
   } catch (e) {
     return { ok: false, msg: '網路錯誤，請稍後再試' };
@@ -11284,7 +11284,7 @@ function qmsEnterInternal(r, email, viaSso) {
   try { localStorage.setItem(USER_DB_KEY, JSON.stringify(db)); } catch(e) {}
 
   enterSystem(realSite, p.name || email, email,
-    { token: r.token, refresh: r.refresh, uid: r.uid, role, mustChange: r.mustChange, isAdmin: false, sysAdmin: p.sfSysAdmin === true,
+    { token: r.token, refresh: r.refresh, uid: r.uid, role, mustChange: r.mustChange, isAdmin: false, sysAdmin: p.sfSysAdmin === true, stdView: p.sfStdView === true,
       // V174：記下「這次是用 SyncHub 那一組密碼進來的」⇒ 改密碼的動線要指向 SyncHub，不是改 QMS 這一箱
       sso: viaSso,
       // V143：跨廠查詢範圍（登入快照；sbPostLoginRefresh 會再向 EF 重算一次＝動態跟隨）
@@ -13888,8 +13888,11 @@ function qmsIsSysAdmin() { const s = getSession(); return !!s && !s.isSupplier &
 function sfCanImport() { const s = getSession(); return !!s && !s.isSupplier && !!(ROLE_CAPS[getCurrentUserRole()] || {}).edit; }
 function qmsAllowedTabs() {
   const s = getSession(), map = s?.isSupplier ? SUPPLIER_ROLE_TABS : ROLE_TABS;
-  const tabs = map[getCurrentUserRole()] || map.query || ROLE_TABS.query;
-  return qmsIsSysAdmin() ? tabs.concat('sys') : tabs;   // 「設定」不跟角色走
+  const tabs = (map[getCurrentUserRole()] || map.query || ROLE_TABS.query).slice();
+  // 不跟角色走的兩頁，照資料庫名單：檢驗標準管理（只能看，匯入照舊看 sfCanImport）、設定
+  if (s && !s.isSupplier && s.stdView === true && !tabs.includes('std')) tabs.push('std');
+  if (qmsIsSysAdmin()) tabs.push('sys');
+  return tabs;
 }
 
 function onPermCheck(site, key, permKey, checked, sid) {

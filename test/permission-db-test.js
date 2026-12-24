@@ -19,7 +19,8 @@ const WHO = {
   supplier: P(8, 'supplier@t.test', 'admin', { account_type: 'supplier' }), supplierEditor: P(11, 'supplier2@t.test', 'editor', { account_type: 'supplier' }), stopped: P(9, 'stopped@t.test', 'admin', { active: false }), removed: P(10, 'removed@t.test', 'admin', { can_access_qms: false }),
 };
 Object.assign(WHO, { dto: P(12, 'DTO@t.test', 'admin', { site_code: 'SY' }), dtoLow: P(13, 'dtolow@t.test', 'query', { site_code: 'SY' }),
-  gtAdmin: P(14, 'gtadmin@t.test', 'admin', { site_code: 'GT' }), gtLook: P(15, 'gtlook@t.test', 'editor', { site_code: 'GT', view_sites: ['SF', 'S1'] }), noSite: P(16, 'nosite@t.test', 'editor', { site_code: null }) });
+  gtAdmin: P(14, 'gtadmin@t.test', 'admin', { site_code: 'GT' }), gtLook: P(15, 'gtlook@t.test', 'editor', { site_code: 'GT', view_sites: ['SF', 'S1'] }), noSite: P(16, 'nosite@t.test', 'editor', { site_code: null }),
+  auditor: P(17, 'Auditor@t.test', 'query', { site_code: 'SY', view_sites: ['SF', 'SY'] }) });   // 只能看檢驗標準的名單上
 // ADMINS＝「⚫ 全部」（看稽核）；SYS＝系統管理員名單（改設定）。停用、沒權限、供應商就算在名單上也不算
 const ADMINS = ['admin', 'adminOld', 'virtual', 'dto', 'gtAdmin'], SYS = ['dto', 'dtoLow'], LISTED = SYS.concat('stopped', 'removed', 'supplier');
 const ALL = Object.keys(WHO).concat('stranger', 'anon'), OTHERS = ALL.filter((k) => !ADMINS.includes(k)), NOTSYS = ALL.filter((k) => !SYS.includes(k));
@@ -51,6 +52,8 @@ const ALL = Object.keys(WHO).concat('stranger', 'anon'), OTHERS = ALL.filter((k)
   ok((await db.query("select string_agg(site_code||ver, ',' order by ver) v from qms_sf_standards where partno='OLD'")).rows[0].v === 'SF1,SF2', '舊標準歸到匯入者的廠區，版次不變'); await db.exec('delete from qms_sf_standards');
   await db.exec(read('test/TEST_00_schema.sql')); for (const f of files) await db.exec(read('sql/' + f));
   for (const w of LISTED) await db.query('insert into qms_sf_sysadmins (email,emp_id) values ($1,$2)', [WHO[w].email.toLowerCase(), 'EMP-' + w]);
+
+  for (const w of ['auditor', 'stopped', 'removed', 'supplier']) await db.query('insert into qms_sf_std_viewers (email) values ($1)', [WHO[w].email.toLowerCase()]);
 
   // 用這個人的身分跑一句，跑完復原。keep＝留著。回傳 { rows, n } 或 { err }
   const as = async (who, sql, args, keep) => {
@@ -93,6 +96,10 @@ const ALL = Object.keys(WHO).concat('stranger', 'anon'), OTHERS = ALL.filter((k)
     if (yes && r.n) ok(r.rows[0].created_by === WHO[w].name, '匯入者是登入的人，不是網頁送的名字：' + r.rows[0].created_by);
     ok((await as(w, "update qms_sf_standards set part_name='x'")).n === 0 && (await as(w, 'delete from qms_sf_standards')).n === 0, w + ' 不能改、不能刪舊版');
   }
+  // 只能看的名單：不會因此能匯入（上面 IMPORT 沒有 auditor），名單本身網頁碰不到
+  for (const w of ALL) ok(((await as(w, 'select qms_sf_is_std_viewer() v')).rows[0] || {}).v === (w === 'auditor') || w === 'anon', w + ' is_std_viewer');
+  ok(!!(await as('anon', 'select qms_sf_is_std_viewer()')).err, '沒登入不能問名單');
+  for (const w of ALL) for (const q of ['select * from qms_sf_std_viewers', "insert into qms_sf_std_viewers (email) values ('query@t.test')", 'delete from qms_sf_std_viewers']) { r = await as(w, q); ok(!!r.err && !r.n, w + ' 碰不到檢視名單：' + q); }
   // 登入時 oms-login 會照正式 QMS 覆蓋角色，資料庫每次都看當下的角色
   await db.query("update qms_profiles set qms_role='query' where id=$1", [WHO.editor.id]); ok(!(await canImport('editor')) && (await as('editor', STD)).n === 0, '降成「查詢」後馬上不能匯入');
   await db.query("update qms_profiles set qms_role='editor' where id=$1", [WHO.editor.id]);
@@ -103,7 +110,7 @@ const ALL = Object.keys(WHO).concat('stranger', 'anon'), OTHERS = ALL.filter((k)
     ok((await db.query("select string_agg(site_code||ver, ',' order by id) v from qms_sf_standards")).rows[0].v === 'SF1,SF2,GT1,SY1', '各廠自己編版次');
     const ALLSITES = SYS.concat('virtual'), OUT = ['supplier', 'supplierEditor', 'stopped', 'removed', 'stranger', 'anon', 'noSite'];
     for (const w of ALL) {
-      const sees = OUT.includes(w) ? '' : ALLSITES.includes(w) ? 'GT,SF,SY' : w === 'gtLook' ? 'GT,SF' : w === 'gtAdmin' ? 'GT' : 'SF';
+      const sees = OUT.includes(w) ? '' : ALLSITES.includes(w) ? 'GT,SF,SY' : w === 'gtLook' ? 'GT,SF' : w === 'auditor' ? 'SF,SY' : w === 'gtAdmin' ? 'GT' : 'SF';
       ok((await as(w, 'select distinct site_code s from qms_sf_standards order by 1')).rows.map((x) => x.s).join() === sees, w + ' 看得到的廠區應該是「' + sees + '」');
       for (const s of ['SF', 'GT', 'SY']) {
         const may = IMPORT.includes(w) && (ALLSITES.includes(w) || WHO[w].site_code === s);
@@ -183,7 +190,7 @@ const ALL = Object.keys(WHO).concat('stranger', 'anon'), OTHERS = ALL.filter((k)
   const tables = (await db.query("select c.relname t, c.relrowsecurity rls from pg_class c where c.relnamespace='public'::regnamespace and c.relkind='r' order by 1")).rows;
   ok(tables.every((x) => x.rls || /^mhr_/.test(x.t)), '每張表都開了 RLS：' + tables.filter((x) => !x.rls).map((x) => x.t));
   // 每張 QMS 表都要在這裡：records＝登入者都能寫的檢驗紀錄；其餘上面各有測試
-  const KNOWN = { records: ['qms_fai_records', 'qms_cpk_records', 'qms_part_specs', 'qms_ncr_records'], tested: ['qms_site_config', 'qms_supplier_list', 'qms_oms_people', 'oms_factories', 'qms_profiles', 'qms_sf_standards', 'qms_sf_figures', 'qms_sf_sysadmins', 'qms_sf_audit', 'qms_sf_signoffs', 'qms_sf_report_editors'] };
+  const KNOWN = { records: ['qms_fai_records', 'qms_cpk_records', 'qms_part_specs', 'qms_ncr_records'], tested: ['qms_site_config', 'qms_supplier_list', 'qms_oms_people', 'oms_factories', 'qms_profiles', 'qms_sf_standards', 'qms_sf_figures', 'qms_sf_sysadmins', 'qms_sf_std_viewers', 'qms_sf_audit', 'qms_sf_signoffs', 'qms_sf_report_editors'] };
   const unknown = tables.map((x) => x.t).filter((t) => !/^mhr_/.test(t) && !KNOWN.records.concat(KNOWN.tested).includes(t));
   ok(!unknown.length, '有表沒說明誰能寫，請補上測試：' + unknown);
   for (const { t } of tables) if (t !== 'qms_site_config' && t !== 'oms_factories') ok((await as('anon', `select * from ${t}`)).rows.length === 0, '沒登入讀不到 ' + t);
