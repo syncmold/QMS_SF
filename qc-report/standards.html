@@ -37,7 +37,7 @@
   #impHints:not(:empty) { margin-bottom: 8px; } #impHints .notice { display: flex; gap: 12px; align-items: center; width: fit-content; max-width: 100%; } #impHints .hintx { border: 0; background: none; padding: 0 6px; font-size: 18px; line-height: 1; color: var(--mute); cursor: pointer; } #impHints .hintx:hover { color: var(--ink); } #impHints .link { border: 0; background: none; padding: 0; color: inherit; cursor: pointer; text-align: left; } #impHints .link:hover, #impHints .notice .link ~ .link { color: var(--pri); text-decoration: underline; }
   #imp .flash { outline: 2px solid #d9a520; outline-offset: 1px; }
   #imp .notice { background: #fff; border-color: var(--line); border-left: 3px solid #d9a520; padding: 5px 10px; margin: 6px 0 0; } body.embed #imp { min-height: 0; }
-  #imp .imphead { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; position: sticky; top: 0; background: #fff; padding: 8px 0; z-index: 2; } body.embed #imp .imphead { position: static; } body.embed #impSave, body.embed #impClose { display: none; }   /* the QMS page shows them at the bottom, see bar() */
+  #imp .imphead { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; position: sticky; top: 0; background: #fff; padding: 8px 0; z-index: 4; } body.embed #imp .imphead { position: static; } body.embed #impSave, body.embed #impClose { display: none; }   /* the QMS page shows them at the bottom, see bar() */
   #imp h2 { margin: 0; font-size: 18px; } #imp h3 { margin: 16px 0 8px; font-size: 15px; } #imp p { margin: 4px 0 8px; }
   .btn.sm { padding: 2px 8px; font-size: 12px; white-space: nowrap; }
   #imp h4 { margin: 16px 0 2px; font-size: 14px; }
@@ -65,6 +65,29 @@
   #imp .impItems td.nw { white-space: normal; } #imp .impItems td.nw label { display: flex; gap: 4px; align-items: flex-start; } #imp .impItems td.fig .btn { white-space: normal; padding: 2px 5px; } #imp .impItems .flag { margin-top: 3px; } #imp .impItems .under { display: none; margin-top: 3px; }
   @media (max-width: 1040px) { #imp .impItems .c-impApplies { width: 112px; } #imp .impItems .c-impGauge { width: 76px; } }
   @media (max-width: 1120px) { #imp .impItems .c-impSpec { display: none; } #imp .impItems .under { display: block; } }   /* a small screen: the text of the document goes under the item */
+  /* by report: the form itself. Blue: from the standard, to be checked; grey: printed on every form, nothing to set */
+  #impPlan { position: relative; } #impPlan .none b { font-size: 15px; }
+  #impPlan .wide { overflow-x: auto; margin: 6px 0 14px; } #impForm { table-layout: fixed; min-width: 760px; } #impForm td { border: 1px solid #9aa3af; padding: 3px 6px; height: 32px; font-size: 13.5px; line-height: 20px; color: #5b6472; overflow-wrap: break-word; }
+  #impForm .f-lab, #impForm .f-head { background: #eef0f3; } #impForm .f-bar { font-weight: 600; } #impForm .f-text { white-space: pre-line; }
+  #impForm .ent { display: flex; gap: 6px; align-items: center; } #impForm .ent > :first-child { flex: 1; min-width: 0; } #impForm .pm { flex: none; }
+  #impPlan .it { border: 0; background: none; padding: 0; font: inherit; color: #0a3fd6; font-weight: 600; text-align: left; overflow-wrap: anywhere; } #impPlan .it.need { background: #fff3cd; } #impForm .lim { display: inline-block; max-width: 100%; }   /* a value goes to the next line as a whole */
+  #impPlan button.it { cursor: pointer; } #impPlan button.it:hover { text-decoration: underline; }
+  #impForm .f-lab .it { display: block; color: var(--ink); font-weight: 400; font-size: 12px; line-height: 17px; } #impForm .f-lab .it + .it { margin-top: 5px; } #impForm .pm.all { width: auto; padding: 0 5px; margin-left: 6px; font-size: 12px; }
+  @media (max-width: 930px) { #impForm td { padding: 3px 4px; } #impForm .ent { gap: 4px; } #impForm .lim { font-size: 12px; } }   /* the QMS page in a window of 1100: a value still fits beside its － */
+  #impPlan .ppick { scroll-margin: 12px 0; } body.embed #impPlan .ppick { scroll-margin-bottom: 72px; }   /* the QMS page has a bar at the bottom */
+  #impPlan .hint { gap: 2px 14px; }
+  #imp .ppick.pop { position: absolute; z-index: 3; width: min(820px, 100%); background: #fff; border: 1px solid #5b6472; border-radius: 6px; box-shadow: 0 8px 28px rgba(15, 23, 42, .25); padding: 4px 12px 12px; }
+  /* below the form: field | its items | ＋. The lists share fixed tracks, so number, text and limits stand under each other */
+  #impView .btn[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); color: var(--ink); } #impView .btn { color: var(--mute); }
+  #impPlan .pf { display: grid; grid-template-columns: 190px minmax(0, 1fr) 40px; border: 1px solid var(--line); border-bottom: 0; } #impPlan .pf:last-child { border-bottom: 1px solid var(--line); }
+  #impPlan .ph { background: #eef0f3; padding: 9px 10px; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; overflow-wrap: anywhere; } #impPlan .ph .muted { font-size: 12px; }
+  #impPlan .pb { min-height: 38px; min-width: 0; } #impPlan .pf > .pm { justify-self: center; margin-top: 6px; }
+  #imp .pi { display: grid; grid-template-columns: 26px 64px minmax(0, 1fr) 150px 130px; gap: 0 8px; align-items: start; padding: 6px 8px; font-size: 13px; line-height: 20px; overflow-wrap: anywhere; } #impPlan .pb .pi + .pi { border-top: 1px solid var(--line); }
+  #imp .pi[hidden], #imp .pg[hidden] { display: none; } #imp .pl { font-variant-numeric: tabular-nums; } #imp .pw, #imp .pn { color: var(--mute); font-size: 12px; }
+  #imp .pm { width: 24px; height: 24px; line-height: 20px; padding: 0; border: 1px solid var(--input-b); border-radius: 4px; background: #fff; color: var(--ink); font-weight: 700; cursor: pointer; } #imp .pm:hover, #imp .pm[aria-expanded="true"] { border-color: var(--ink); }
+  #impPlan .ppick { grid-column: 1 / -1; border-top: 1px solid var(--line); padding: 4px 10px 10px; } #imp .plist { max-height: 340px; overflow-y: auto; scrollbar-gutter: stable; border: 1px solid var(--line); border-radius: 4px; margin: 4px 0; } #imp .plist label { cursor: pointer; } #imp .plist label:hover { background: #f6f7f9; }
+  #imp .plist input { width: 16px; height: 16px; margin: 2px 0 0 4px; } #imp .pg { background: #eef0f3; font-weight: 600; font-size: 12px; padding: 4px 8px; } #imp .ppick input[type=search] { width: 260px; max-width: 100%; padding: 5px 8px; border: 1px solid var(--input-b); border-radius: 4px; }
+  @media (max-width: 1120px) { #impPlan .pf { grid-template-columns: 140px minmax(0, 1fr) 40px; } #imp .pi { grid-template-columns: 26px 56px minmax(0, 1fr) 120px 96px; } }
   .spec { color: var(--mute); font-size: 12px; } .flag { color: #a16207; font-size: 12px; }
 </style>
 </head>
@@ -91,6 +114,7 @@
 <script src="vendor/xlsx.full.min.js"></script>
 <script src="lib/standard.js"></script>
 <script src="lib/templates.js"></script>
+<script src="lib/form.js"></script>
 <script src="lib/i18n.js"></script>
 <script src="lib/sip.js"></script>
 <script src="lib/drawing.js"></script>
@@ -216,10 +240,11 @@
     [['impCount', x.items ? String(x.items.length) : '…', 'num'], ['impDocNo', x.doc_no], ['impModel', x.model], ['sampling', s ? [s.plan, s.level, 'MA ' + s.MA, 'MI ' + s.MI].filter(Boolean).join(' · ') : t('impNotIn')]].forEach(function (f) {
       m.appendChild(el('div', { class: 'fld' }, [el('span', { text: t(f[0]) }), el('span', { class: 'auto ' + (f[2] || 'txt'), text: f[1] || '' })]));
     });
-    var it = $('#items'); it.innerHTML = ''; it.appendChild(heads(['', 'category', 'item', 'cls', 'lsl', 'usl', 'unit', 'tool', 'impFig']));
+    var it = $('#items'); it.innerHTML = ''; it.appendChild(heads(['', 'category', 'item', 'impPlace', 'cls', 'lsl', 'usl', 'unit', 'tool', 'impFig']));
+    var field = {}; TPL.places(g.process).forEach(function (f) { field[f.k] = I.pick(f.l, state.lang); });
     (x.items || []).forEach(function (i, n) {
       function lim(v) { return i.kind !== 'quant' || v == null || v === '' ? '' : i.decimals != null ? Number(v).toFixed(i.decimals) : String(v); }
-      it.appendChild(el('tr', {}, [el('td', { class: 'num', text: String(n + 1) }), el('td', { class: 'txt', text: i.group }), el('td', { class: 'txt' }, [i.name, (i.noWo || []).length ? el('div', { class: 'flag', 'data-nowo': i.noWo.join(), text: i.noWo.map(function (k) { return t('woN_' + k); }).join('、') + ' ' + t('impWoNot') }) : null]), el('td', { class: 'txt', text: i.cls || '' }),
+      it.appendChild(el('tr', {}, [el('td', { class: 'num', text: String(n + 1) }), el('td', { class: 'txt', text: i.group }), el('td', { class: 'txt' }, [i.name, (i.noWo || []).length ? el('div', { class: 'flag', 'data-nowo': i.noWo.join(), text: i.noWo.map(function (k) { return t('woN_' + k); }).join('、') + ' ' + t('impWoNot') }) : null]), el('td', { class: 'txt', 'data-place': TPL.placeOf(g.process, i), text: field[TPL.placeOf(g.process, i)] }), el('td', { class: 'txt', text: i.cls || '' }),
         el('td', { class: 'num', text: lim(i.lsl) }), el('td', { class: 'num', text: lim(i.usl) }), el('td', { class: 'txt', text: i.unit || '' }), el('td', { class: 'txt', text: i.method || '' }),
         el('td', {}, i.fig ? [el('button', { type: 'button', class: 'btn sm', 'data-fig': n + 1, text: t('figView') + ((i.fig.at || []).length ? ' ◎' : ''), onclick: function () { QcFigure.show({ src: figOf(i.fig.h), at: i.fig.at, title: i.name, view: HOST ? HOST.view : null, close: t('impClose'), hint: t((i.fig.at || []).length ? 'figMarked' : 'figWhole'), fail: t('figFail') }); } })] : [])]));
     });
@@ -232,7 +257,7 @@
     var go = function (list) {
       var P = state.lookups.parts, parts = Object.keys(P).map(function (k) { return { no: k, desc: P[k].desc, custPn: P[k].custPn }; });
       (list || []).forEach(function (x) { if (!parts.some(function (p) { return p.no.toUpperCase() === String(x.no).toUpperCase(); })) parts.push(x); });
-      QcStdImport.open({ onDraw: bar, onToggle: function () { bar(); toTop(); }, t: t, el: el, toast: toast, parts: function () { return parts; }, procName: procName,
+      QcStdImport.open({ onDraw: bar, onToggle: function () { bar(); toTop(); }, t: t, el: el, toast: toast, parts: function () { return parts; }, procName: procName, pick: function (l) { return I.pick(l, state.lang); },
         source: STORE.sourceOf, sites: STORE.stdSites,
         process: function () { return $('#proc').value; },   // the report chosen in the list, if any
         save: STORE.saveStandards, saveFigs: STORE.figSave, view: HOST ? HOST.view : null,

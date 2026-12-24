@@ -81,7 +81,7 @@ async function login(browser) {
     await p.route('**/rest/v1/rpc/qms_sf_is_sysadmin', (r) => r.fulfill({ status: reply[0], contentType: 'application/json', body: reply[1] }));
     await p.route('**/rest/v1/qms_profiles?id=*', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([Object.assign({ id: 'u', email: 'n@t', name: '新登入', site_code: 'SH', account_type: 'site', qms_role: 'admin', active: true, can_access_qms: true }, profile)]) }));
     await p.evaluate(async () => { const r = await sbAuthAfterToken('t', 'r', 'u', false, true); if (r.profile.account_type === 'admin') enterAdminSession(r, 'n@t'); else qmsEnterInternal(r, 'n@t', true); });
-    await p.waitForTimeout(400); ok(/sys/.test(await x.menu()) === want && (await p.evaluate(() => qmsIsSysAdmin())) === want, name + '：設定' + (want ? '看得到' : '看不到') + ' ' + await x.menu());
+    await p.waitForTimeout(400); if (want) await p.waitForFunction(() => document.getElementById('qs-nav-sys').getClientRects().length > 0).catch(() => {}); ok(/sys/.test(await x.menu()) === want && (await p.evaluate(() => qmsIsSysAdmin())) === want, name + '：設定' + (want ? '看得到' : '看不到') + ' ' + await x.menu());
     if (want) { await p.click('#qs-nav-sys'); await p.waitForTimeout(200); ok(await p.isVisible('#sys-admin-content'), name + '：設定內容打得開'); }
     ok(!x.errors.length, name + ' 頁面錯誤 ' + x.errors.slice(0, 2)); await x.ctx.close();
   }
@@ -170,7 +170,7 @@ async function viewer(browser) {
 }
 async function noPlant(browser) {
   const db = fakeStds(SITES), x = await open(browser, who('admin', { isAdmin: true, site: '__admin__' }), db), p = x.page, f = await x.std();
-  await f.click('#btnStd'); await putDoc(f, 'a.pdf'); await f.evaluate(() => { const b = document.getElementById('impSave'); b.disabled = false; b.click(); }); await p.waitForTimeout(200);
+  await f.click('#btnStd'); await f.waitForFunction(() => document.body.classList.contains('importing')); await putDoc(f, 'a.pdf'); await f.evaluate(() => { const b = document.getElementById('impSave'); b.disabled = false; b.click(); }); await p.waitForTimeout(200);
   ok(!db.posted.length && (await f.inputValue('#impSite')) === '' && /請先選擇要匯入到哪個廠區/.test(await f.innerText('#toast')), '虛擬管理員沒有廠區，要先選才能存');
   ok((await p.evaluate(() => QSF_HOST.stdList('P-1', 'IQC'))).length === 0, '沒有廠區的人填表不會帶到任一廠的標準'); ok(!x.errors.length, '頁面錯誤 ' + x.errors.slice(0, 2)); await x.ctx.close();
 }

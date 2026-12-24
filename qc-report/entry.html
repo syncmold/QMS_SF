@@ -225,7 +225,7 @@
   var HOST = null;
   try { if (/[?&]embed=1/.test(location.search) && window.parent !== window) HOST = window.parent.QSF_HOST || null; } catch (e) {}
   var STORE = HOST || SS.local();   // saved standards
-  var state = { choices: [], recordKey: null, saving: false, lang: localStorage.getItem('qc.lang') || 'tw', process: 'IQC', lookups: {}, r: null, reason: '', signs: {}, user: localStorage.getItem('qc.user') || '' };
+  var state = { choices: [], shown: {}, recordKey: null, saving: false, lang: localStorage.getItem('qc.lang') || 'tw', process: 'IQC', lookups: {}, r: null, reason: '', signs: {}, user: localStorage.getItem('qc.user') || '' };
   function t(k) { return I.t(k, state.lang); }
   function L(o) { return I.pick(o, state.lang); }
   /* Does the item stand in the form itself? */
@@ -310,13 +310,13 @@
     });
   }
   function selectProcess(p) {
-    state.process = p; state.recordKey = null; state.fromHistory = false; state.log = []; state.choices = [];
+    state.process = p; state.recordKey = null; state.fromHistory = false; state.log = []; state.choices = []; state.shown = {};
     var saved = localStorage.getItem(draftKey());
     if (saved) { try { state.r = JSON.parse(saved); } catch (e) { saved = null; } }
     if (saved) { RPT.upgradeDraft(state.r); linkChanged(); render(); recheckStandard(); } else newReport();
   }
   function newReport() {
-    state.recordKey = null; state.fromHistory = false; state.log = []; state.reason = ''; state.choices = []; state.signs = {};
+    state.recordKey = null; state.fromHistory = false; state.log = []; state.reason = ''; state.choices = []; state.shown = {}; state.signs = {};
     localStorage.removeItem(draftKey());
     state.r = blankReport(); linkChanged(); render();   // the part number decides the standard
   }
@@ -331,7 +331,7 @@
     if (RPT.hasReadings(r) && !confirm(t('dropReadings'))) return render();
     var old = r.part, cls = woClass(r);
     std = SS.forOrder(std, cls);   // the class of the work order may leave items out
-    RPT.setItems(r, std); r.stdFor = cls; r.stdLeft = (std && std.left) || 0;
+    RPT.setItems(r, std); state.shown = {}; r.stdFor = cls; r.stdLeft = (std && std.left) || 0;
     r.audit.push({ at: new Date().toISOString(), user: state.user, path: 'standard', old: old, val: r.part, rev: r.revision, reason: r.status === 'amending' ? state.reason : '' });
     save(); render();
   }
@@ -500,6 +500,7 @@
     if (c.t === 'lab') {
       kids = [L(c.l)]; if (c.req) cls += ' req';
       if (c.pre) kids.push(el('span', { class: 'prehint', title: t('presetHint'), text: ' ✎' }));
+      if (/\./.test(c.of || '')) kids.push(stdBtn(c.of, L(c.l)));
     }
     if (c.t === 'head') kids = [c.num ? String(c.num) : L(c.l)];   // 1 2 3 over the readings say which reading: a label, so left (2026-12-18)
     if (c.t === 'text') kids = [c.raw ? (c.key ? t(c.key) + '：' : '') + c.raw : L(c.l)];
@@ -521,15 +522,39 @@
   }
   /* The drawing of the SIP page the item comes from (附圖), with a ring at its balloon: fetched when somebody opens it. */
   var figOf = QcFigure.cached(function (h) { return STORE.figGet ? STORE.figGet(h) : ''; });
+  /* A small button inside the form that only shows something. On a submitted report the form's fieldset is disabled, and that would disable a real button: a span, like the one for the signatures. */
+  function lookBtn(at, look) {
+    at.role = 'button'; at.tabindex = 0; at.onclick = look;
+    at.onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); look(); } };
+    return el('span', at);
+  }
   function figBtn(it) {
     if (!it.fig || !it.fig.h) return null;
     var at = it.fig.at || [];
-    return el('button', { type: 'button', class: 'more fig', 'data-fig': it.seq, title: t('figView'), 'aria-label': t('figView') + ' ' + it.name, text: '🖼', onclick: function () {
+    return lookBtn({ class: 'more fig', 'data-fig': it.seq, title: t('figView'), 'aria-label': t('figView') + ' ' + it.name, text: '🖼' }, function () {
       QcFigure.show({ src: figOf(it.fig.h), at: at, title: it.name, view: HOST ? HOST.view : null, close: t('impClose'), hint: t(at.length ? 'figMarked' : 'figWhole'), fail: t('figFail') });
-    } });
+    });
+  }
+  /* A check of the form can answer for items of the standard: how many, and a click lists them below the form with their limits. */
+  function stdBtn(ref, name) {
+    var its = FORM.linkedItems(state.r, ref); if (!its.length) return null;
+    return lookBtn({ class: 'more fig std', 'data-std': ref, 'aria-expanded': String(!!state.shown[ref]), title: t('seeStd'), 'aria-label': t('seeStd') + ' ' + name, text: '≡' + its.length }, function () { showStd(ref, !state.shown[ref]); });
+  }
+  function showStd(ref, on) {
+    if (on) state.shown[ref] = true; else delete state.shown[ref];
+    document.querySelectorAll('[data-std="' + ref + '"]').forEach(function (b) { b.setAttribute('aria-expanded', String(!!on)); });
+    renderQual(); refresh();
+    var first = on && FORM.linkedItems(state.r, ref)[0], row = first && document.querySelector('#qual tr[data-seq="' + first.seq + '"]');
+    // the frame of the QMS page grows after this, and the bar at the bottom covers the last lines: later, and to the middle
+    if (row) requestAnimationFrame(function () { requestAnimationFrame(function () { row.scrollIntoView({ block: 'center' }); }); });
   }
   function detailOf(it) { var m = state.r[it.kind][it.seq] || {}; return !!(m.note || (m.photos || []).some(Boolean)); }
-  function needsRow(it) { return RPT.itemResult(state.r, it) === 'fail' || detailOf(it); }
+  function needsRow(it) { return RPT.itemResult(state.r, it) === 'fail' || detailOf(it) || (it.kind === 'qual' && (!!state.shown[TPL.placed(state.r.process, it)] || whichOpen(it))); }
+  /* NG was ticked on a check that answers for several items and nobody has said yet which one. */
+  function whichOpen(it) {
+    var r = state.r, ref = TPL.placed(r.process, it); if (!/\./.test(ref) || !/^(ng|no)$/.test(RPT.getPath(r, 'blocks.' + ref) || '')) return false;
+    var mates = FORM.linkedItems(r, ref); return mates.length > 1 && !mates.some(function (x) { return r.qual[x.seq].result === 'fail'; });
+  }
   function renderExtra(tpl) {
     var r = state.r, ex = $('#extra'); ex.innerHTML = '';
     TPL.beside(r).extra.forEach(function (k) { ex.appendChild(cellNode(tpl, TPL.cell(r.process, k))); });
@@ -595,8 +620,13 @@
     }
     // the same check is an item of the part's standard: the answer is stored there, nobody is asked twice
     if ((c.kind === 'okng' || c.kind === 'yesno') && r.auto[path.slice(7)] === 1) {
-      var its = FORM.linkedItems(r, c.row), one = seg(path, null, c.kind === 'okng' ? [['ok', t('ok'), 'p'], ['ng', t('ng'), 'f']] : [['yes', t('yes'), 'p'], ['no', t('no'), 'f']], function (nv) {
-        its.forEach(function (it) { setVal('qual.' + it.seq + '.result', nv === '' ? '' : /^(ok|yes)$/.test(nv) ? 'pass' : 'fail'); });
+      var ref = path.slice(7), its = FORM.linkedItems(r, ref), one = seg(path, null, c.kind === 'okng' ? [['ok', t('ok'), 'p'], ['ng', t('ng'), 'f']] : [['yes', t('yes'), 'p'], ['no', t('no'), 'f']], function (nv) {
+        var good = /^(ok|yes)$/.test(nv), which = its.length > 1 && nv !== '' && !good;
+        its.forEach(function (it) { setVal('qual.' + it.seq + '.result', nv === '' || which ? '' : good ? 'pass' : 'fail'); });
+        // NG of a check that answers for several items: which one? They are listed below, the others turn OK with the first NG
+        // not in the log: the answer of the check follows its items, they are logged
+        if (which || (nv === '' && its.length > 1)) { RPT.setPath(r, path, nv); save(); }
+        if (which) { showStd(ref, true); return toast(t('whichNg')); }
         renderQual(); refresh();
       });
       if (c.na) one.classList.add('na', 'gap');
@@ -741,7 +771,13 @@
     photoHeads(hq); tb.appendChild(hq);
     items.forEach(function (it) {
       var q = r.qual[it.seq], base = 'qual.' + it.seq + '.';
-      var cell = el('td', {}, [holds(it) ? el('span', { 'data-judge': it.seq }) : seg(base + 'result', q.result, [['pass', t('pass'), 'p'], ['fail', t('fail'), 'f']], function (v) { setVal(base + 'result', v); renderQual(); refresh(); })]);
+      // several items under one check are answered one by one here; a single one is answered in the form
+      var ref = TPL.placed(r.process, it), mates = /\./.test(ref) ? FORM.linkedItems(r, ref) : [], open = mates.length > 1;
+      var cell = el('td', {}, [holds(it) && !open ? el('span', { 'data-judge': it.seq }) : seg(base + 'result', q.result, [['pass', t('pass'), 'p'], ['fail', t('fail'), 'f']], function (v) {
+        setVal(base + 'result', v);
+        if (v === 'fail' && open) mates.forEach(function (x) { if (!r.qual[x.seq].result) setVal('qual.' + x.seq + '.result', 'pass'); });
+        renderQual(); refresh();
+      })]);
       if (q.result === 'fail') {
         var cnt = el('input', { type: 'text', inputmode: 'numeric', class: 'num', placeholder: t('ngCount'), value: q.ngQty, 'data-path': base + 'ngQty', style: 'width:90px;margin-left:6px' });
         cnt.onchange = function () { if (cnt.value && !/^\d+$/.test(cnt.value)) { toast(t('notNumber')); cnt.value = q.ngQty; return; } setVal(base + 'ngQty', cnt.value); };
@@ -804,7 +840,7 @@
   function allPass() {
     if (locked()) return;
     state.r.items.forEach(function (it) {
-      if (it.kind === 'qual' && !state.r.qual[it.seq].result) RPT.change(state.r, 'qual.' + it.seq + '.result', 'pass', state.user, state.r.status === 'amending' ? state.reason : 'bulk: ' + t('allPass'));
+      if (it.kind === 'qual' && !state.r.qual[it.seq].result && !whichOpen(it)) RPT.change(state.r, 'qual.' + it.seq + '.result', 'pass', state.user, state.r.status === 'amending' ? state.reason : 'bulk: ' + t('allPass'));
     });
     save(); renderQual(); refresh();
   }
@@ -1124,7 +1160,7 @@
   }
   function unlink() { if (state.r && !locked()) { state.r.mhr = null; state.r.mhrLink = null; save(); render(); if (state.r.stdLeft) followPart(true); } }
   function openRecord(key, packed, signs) {
-    state.process = packed.process; state.recordKey = key; state.fromHistory = true; state.log = []; state.reason = ''; state.choices = [];
+    state.process = packed.process; state.recordKey = key; state.fromHistory = true; state.log = []; state.reason = ''; state.choices = []; state.shown = {};
     state.r = RPT.unpack(packed); if (state.r.status === 'amending') state.r.status = 'submitted';
     state.signs = signs || {}; applySigns(state.r, state.signs);
     render(); loadLog().catch(logFailed); if (HOST) HOST.toTop(); else window.scrollTo(0, 0);

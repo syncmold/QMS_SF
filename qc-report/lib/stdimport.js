@@ -6,6 +6,8 @@
  *
  * Everything the file says is brought in and ticked; the plant decides which part number and which report an item
  * is for and takes out what it does not need (2026-12-20). Every item of a SIP carries the drawing of its page (附圖).
+ * Seen by report (依報告欄位) the same ticks stand field by field as on the paper form: the program puts every item into a
+ * field (templates.js, autoPlace), the plant takes items in (＋) or out (－) per field (2026-12-24).
  *
  * A standard belongs to one plant (2026-12-22). sites() says which: { own, pick, list, name(code) }; pick: the user may
  * choose (system administrator), everybody else imports for the own plant. Without sites() there are no plants.
@@ -254,7 +256,7 @@
       return { name: p.name, nos: (own.length ? own : p.nos).join(', '), all: p.nos, on: true, kind: kindOf(doc.processes) };
     });
     if (!doc.products.length) doc.items.forEach(function (i) { i.applies = [doc.name]; });
-    doc.items.forEach(function (i) { i.on = true; i.skip = i.skip || {}; PROCS.forEach(function (p) { if (d.type === 'SIP' ? p === 'IQC' : doc.processes.indexOf(p) < 0) i.skip[p] = true; }); });   // a SIP starts with every report but IQC, the plant takes off what is not needed; the other files are made for certain reports
+    doc.items.forEach(function (i) { i.on = true; i.skip = i.skip || {}; firstReports(d, i); });   // a SIP starts with every report but IQC, the plant takes off what is not needed; the other files are made for certain reports
     if (!cur) cur = d;
   }
 
@@ -272,7 +274,33 @@
   /* 類別 of a part number: finished, semi-finished or raw material. A first guess by the reports of the file; the plant sets it. */
   var KINDS = ['FG', 'SFG', 'RM'];
   function kindOf(procs) { return procs.indexOf('FQC') >= 0 || procs.indexOf('OQC') >= 0 ? 'FG' : procs.join() === 'IQC' ? 'RM' : procs.length ? 'SFG' : ''; }
+  function firstReports(d, i) { PROCS.forEach(function (p) { if (d.type === 'SIP' ? p === 'IQC' : (d.doc.processes || []).indexOf(p) < 0) i.skip[p] = true; }); }
+  function noReport(i) { return PROCS.every(function (q) { return (i.skip || {})[q]; }); }
+  /* Does the item go into a standard at all: is it on, for a part that is on? */
+  function live(d, i) { return i.on && d.groups.some(function (g) { return g.on && i.applies.indexOf(g.name) >= 0; }); }
   function procsOf(d) { return PROCS.filter(function (p) { return d.doc.items.some(function (i) { return i.on && !(i.skip || {})[p]; }); }); }
+  /* Where an item stands on the form of a report: i.place[p] when the plant moved it, else the rule. */
+  function ofForm(i, p) { return { kind: i.kind, group: i.group, name: i.name, no: i.no, unit: i.unit, place: (i.place || {})[p] }; }
+  function placeIn(i, p) { return QcTemplates.placeOf(p, ofForm(i, p)); }
+  function moved(i, p) { return placeIn(i, p) !== QcTemplates.autoPlace(p, ofForm(i, p)); }
+  function ofPartOff(d, i) { return i.on && i.applies.length > 0 && !live(d, i); }
+  /* Into field k of report p, for the parts that are on. An item that went nowhere comes back for this report only;
+   * one of a part that is switched off keeps its other reports, that part may be switched on again. */
+  function putAt(d, i, p, k) {
+    i.skip = i.skip || {}; i.place = i.place || {};
+    if (!d.groups.some(function (g) { return g.on; })) return;
+    if (!live(d, i)) {
+      if (!ofPartOff(d, i)) PROCS.forEach(function (q) { i.skip[q] = true; });
+      i.on = true;
+      d.groups.forEach(function (g) { if (g.on && i.applies.indexOf(g.name) < 0) i.applies = i.applies.concat(g.name); });
+    }
+    i.skip[p] = false;
+    if (k) i.place[p] = k; if (!moved(i, p)) delete i.place[p];
+  }
+  function takeOut(i, p) {
+    i.skip = i.skip || {}; i.skip[p] = true; if (noReport(i)) i.on = false;
+    if (i.kind === 'qual' && i.place) delete i.place[p];   // a printed check has no ＋: brought in again, the item goes back to its check
+  }
   function nosOf(g) { return g.nos.split(/[,，;；\s]+/).map(up).filter(Boolean); }
   function count(k, n) { return t(k).replace('{n}', n); }
   function problems(d) {
@@ -302,10 +330,8 @@
           if (!items.length) return;
           rows.push({ partno: no, process: p, source_type: d.type === 'DWG' ? 'DRAWING' : d.type, source_file: d.file, doc_no: d.doc.docNo || '', doc_rev: String(d.doc.rev).trim(), model: d.doc.model || '', part_name: partName(d, g, no), part_kind: g.kind || '', sampling: d.doc.sampling,
             items: items.map(function (i, k) {
-              var q = i.kind === 'quant', it = { seq: k + 1, row: k + 1, group: i.group, name: (i.no ? i.no + ' ' : '') + i.name, unit: i.unit, cls: i.cls, method: i.method, kind: i.kind, form: QcStandard.formType(i.group, i.name, i.unit, i.kind), flags: [], no: i.no, page: i.page, spec: i.spec, samp: sampFor(i.samp, p) };
-              if (q) { it.nominal = i.nominal == null ? null : i.nominal; it.usl = i.usl; it.lsl = i.lsl; it.decimals = dec(i.nominal, i.usl, i.lsl); }
-              if (!i.method) it.flags.push('no-method');
-              if (i.fig) it.fig = { h: i.fig.h, at: i.fig.at || [] };
+              var it = stored(i, k, p);
+              if (moved(i, p)) it.place = placeIn(i, p);   // only what the plant changed: the rest follows the rule, also when it learns more
               var x = (d.wo || {})[i.group]; if (x && x.length) it.noWo = x.slice();   // not checked on these kinds of work order
               return it;
             }) });
@@ -313,6 +339,14 @@
       });
     });
     return rows;
+  }
+  /* Item i as number k + 1 of the standard for report p. */
+  function stored(i, k, p) {
+    var q = i.kind === 'quant', it = { seq: k + 1, row: k + 1, group: i.group, name: (i.no ? i.no + ' ' : '') + i.name, unit: i.unit, cls: i.cls, method: i.method, kind: i.kind, form: QcStandard.formType(i.group, i.name, i.unit, i.kind), flags: [], no: i.no, page: i.page, spec: i.spec, samp: sampFor(i.samp, p) };
+    if (q) { it.nominal = i.nominal == null ? null : i.nominal; it.usl = i.usl; it.lsl = i.lsl; it.decimals = dec(i.nominal, i.usl, i.lsl); }
+    if (!i.method) it.flags.push('no-method');
+    if (i.fig) it.fig = { h: i.fig.h, at: i.fig.at || [] };
+    return it;
   }
   /* What one part number brings into one report, and what a kind of work order leaves out of it. */
   function countFor(d, g, p, nat) {
@@ -359,8 +393,15 @@
     b.appendChild(S.pick ? el('select', { id: 'impSite', class: site ? '' : 'need', disabled: busy, onchange: function (e) { setSite(e.target.value); } }, (S.own ? [] : ['']).concat(S.list).map(function (c) { return el('option', { value: c, selected: c === site, text: c ? full(c) : '— ' + t('pick') + ' —' }); }))
       : el('b', { id: 'impSite', tabindex: '-1', text: full(site) || '—' }));
   }
+  /* Leaving a field draws again. When it is left by pressing a button, that waits until the button is let go: a button
+   * that is replaced between press and release gets no click. */
+  var pressed = false, late = false;
+  function letGo() { pressed = false; if (late) setTimeout(function () { if (late) draw(); }, 0); }
+  window.addEventListener('mouseup', letGo, true); window.addEventListener('blur', letGo);
   function draw(light) {
     if (!A) return;
+    if (pressed) { late = true; return; }
+    late = false;
     drawSite();
     var box = $('#impFiles'); box.innerHTML = '';
     if (docs.length) box.appendChild(el('table', {}, [el('tr', {}, ['impFile', 'impSource', 'partNoShort', 'impRev', 'impCount', 'impCheck', 'impState'].map(function (k) { return el('th', { text: t(k) }); }))].concat(docs.map(function (d) {
@@ -383,6 +424,7 @@
   function drawDoc() {
     var b = $('#impDoc'); b.innerHTML = ''; $('#impHints').innerHTML = ''; var d = cur; if (!d || !d.doc) return;
     var doc = d.doc, ro = d.state === 'saved'; d.wo = d.wo || {};
+    if (d.view === undefined) d.view = procsOf(d)[0] || '';   // first the report itself, as it will be filled in (2026-12-24)
     function inp(v, set, cls, ph) { return el('input', { value: v == null ? '' : v, class: cls || 'txt', placeholder: ph, disabled: ro, onchange: function (e) { set(e.target.value.trim()); status(); } }); }
     /* white unless something is missing: a field that is still to be filled in carries the only colour */
     function lack(e, on) { e.classList.toggle('need', !!on && !ro); return e; }
@@ -416,7 +458,7 @@
       return i ? { item: i, fig: /^balloon/.test(w.k) } : null;
     }
     function go(s) {
-      if (s.item) { d.only = false; d.open[s.item.group] = true; drawDoc(); }
+      if (s.item) { d.only = false; d.view = ''; d.open[s.item.group] = true; draw(); jumped = true; }
       var all = document.querySelectorAll(s.css || '#imp tr[data-i="' + doc.items.indexOf(s.item) + '"]'), e = all[0]; if (!e) return;
       var f = s.item ? (s.fig && e.querySelector('.figbtn')) || e.querySelector('textarea') : e;
       if (f) f.focus({ preventScroll: true });
@@ -457,7 +499,7 @@
     var noCls = doc.items.filter(function (i) { return i.on && !i.cls; }).length;
     b.appendChild(el('div', { class: 'imprep' }, [el('span', { id: 'impMsg' }),
       noCls && !ro ? el('span', {}, [count('impSetCls', noCls) + ' ', el('button', { type: 'button', class: 'btn sm', 'data-cls': 'MA', text: 'MA', onclick: function () { setCls('MA'); } }), ' ', el('button', { type: 'button', class: 'btn sm', 'data-cls': 'MI', text: 'MI', onclick: function () { setCls('MI'); } })]) : null,
-      el('label', {}, [el('input', { type: 'checkbox', id: 'impOnly', checked: !!d.only, onchange: function (e) { d.only = e.target.checked; drawDoc(); } }), t('impOnlyCheck')])]));
+      el('label', {}, [el('input', { type: 'checkbox', id: 'impOnly', checked: !!d.only, onchange: function (e) { d.only = e.target.checked; if (d.only) d.view = ''; drawDoc(); } }), t('impOnlyCheck')])]));
     function setCls(c) { doc.items.forEach(function (i) { if (!i.cls) i.cls = c; }); draw(); }
     var many = d.groups.length > 1;
     /* One line for each category with a tick for every report; its items are inside, closed until they are needed.
@@ -524,7 +566,7 @@
       var hint = fl.filter(function (f) { return f !== 'no-class'; }).map(function (f) { return t('impF_' + f); }).join('、');   // under the item: a column of its own was off the screen
       function num(k) { return el('td', {}, [i.kind === 'quant' ? lack(inp(i[k], function (v) { i[k] = v === '' || isNaN(+v) ? null : +v; draw(); }, 'num', '—'), i.on && badLimit(i)) : '']); }
       tb.appendChild(el('tr', { 'data-i': doc.items.indexOf(i), class: (i.on ? '' : 'off ') + (fl.length ? 'chk' : '') }, [
-        el('td', {}, [el('input', { type: 'checkbox', checked: i.on, disabled: ro, onchange: function (e) { i.on = e.target.checked; draw(); } })]),
+        el('td', {}, [el('input', { type: 'checkbox', checked: i.on, disabled: ro, onchange: function (e) { i.on = e.target.checked; if (i.on && noReport(i)) { i.skip = {}; firstReports(d, i); } draw(); } })]),
         el('td', { class: 'txt', text: [i.page, i.no].filter(Boolean).join(' ') }), el('td', { class: 'w' }, [area(i.name, function (v) { i.name = v; }), i.spec ? el('div', { class: 'spec under', text: t('impSpec') + '：' + i.spec }) : null, hint ? el('div', { class: 'flag', text: hint }) : null]), el('td', { class: 'txt spec c-impSpec', text: i.spec }),
         num('lsl'), num('usl'), el('td', {}, [inp(i.unit, function (v) { var k = i.kind; i.unit = v; i.kind = v ? 'quant' : i.usl != null || i.lsl != null ? 'quant' : 'qual'; if (k !== i.kind && i.kind === 'quant') { i.usl = i.lsl = i.nominal = null; } draw(); }, 'txt u')]), el('td', {}, [lack(area(i.method, function (v) { i.method = v; draw(); }), i.on && !i.method)]),
         el('td', {}, [(function () { var s = el('select', { disabled: ro, onchange: function (e) { i.cls = e.target.value; draw(); } }, ['', 'CR', 'MA', 'MI'].map(function (c) { return el('option', { value: c, text: c, selected: i.cls === c }); })); return lack(s, i.on && !i.cls); })()]),
@@ -533,7 +575,134 @@
     });
     return tb;
     }
-    if (cats.length) b.appendChild(el('div', { id: 'impCats' }, [el('div', { class: 'cath hd' }, [el('span', { text: t('category') })].concat(rpts.map(function (r) { return el('span', { text: r.text }); }), [el('span', { text: t('impWo') })]))]
+    /* The same items by report: the report itself (form.js), as it will stand when somebody fills it in. What the plant decides
+     * is the measured items (＋ at the heading, － at the item) and what is listed below the form. The printed checks are the
+     * same for every part: nothing to set there, the text of the document is only shown under the check it belongs to. */
+    function limits(i) {
+      if (i.kind !== 'quant') return 'OK／NG';
+      var u = i.unit ? ' ' + i.unit : '';
+      return i.lsl == null && i.usl == null ? '—' : i.lsl == null ? '≤ ' + i.usl + u : i.usl == null ? '≥ ' + i.lsl + u : i.lsl + ' ~ ' + i.usl + u;
+    }
+    function redo(css) {   // draw again and go on where the user was: same button, same place in the list
+      var l = document.querySelector('#impPlan .plist'), top = l ? l.scrollTop : 0, pop = /^\[data-pick/.test(css || '') && document.querySelector('#impPlan > .pop'), at = pop && { left: pop.style.left, top: pop.style.top }; draw();
+      l = document.querySelector('#impPlan .plist'); if (l) l.scrollTop = top;
+      if (at) overForm(at);   // the table above may have got or lost a row: the list stays under the mouse
+      var e = css && (document.querySelector('#impPlan ' + css) || document.querySelector('#impView [aria-pressed="true"]')); if (e) e.focus({ preventScroll: true });   // an item of a printed check has no － to go to
+      l = /^\.ppick/.test(css || '') && document.querySelector('#impPlan .ppick'); if (l) l.scrollIntoView({ block: 'nearest' });   // just opened: all of it is to be seen
+    }
+    function formView(p) {
+      var fields = QcTemplates.places(p), used = doc.items.filter(function (i) { return live(d, i) && !(i.skip || {})[p]; }), left = doc.items.filter(function (i) { return used.indexOf(i) < 0; }), rest = left.filter(function (i) { return !ofPartOff(d, i); });   // 全部帶入 does not give one part the items of another
+      var nameOf = {}; fields.forEach(function (f) { nameOf[f.k] = A.pick(f.l); });
+      function idx(i) { return doc.items.indexOf(i); }
+      function partsOf(i) { return many && i.applies.length < d.groups.length ? i.applies.join('、') : ''; }   // said wherever the item stands
+      function about(i, open) {   // number, text and limits: the same three columns in every list
+        var some = partsOf(i);
+        return [el('span', { class: 'pn', text: [i.page, i.no].filter(Boolean).join(' ') }), el('span', { class: 'pt' }, [open ? edit(i, i.name) : i.name, some ? el('span', { class: 'muted', text: '　' + some }) : null]), el('span', { class: 'pl', text: limits(i) })];
+      }
+      function line(i, f) {
+        return el('div', { class: 'pi', 'data-item': idx(i) }, [ro ? el('span') : minus(i, f.k)]
+          .concat(about(i, true), [el('span', { class: 'pw', text: moved(i, p) ? t('impMoved') : '' })]));
+      }
+      function pickList(f) {
+        var fit = doc.items.filter(function (i) { return !f.kind || i.kind === f.kind; }), rest = doc.items.length - fit.length, group = null, rows = [];
+        fit.forEach(function (i) {
+          var here = used.indexOf(i) >= 0, k = here ? placeIn(i, p) : '', n = idx(i);
+          if (i.group !== group) { group = i.group; rows.push(el('div', { class: 'pg', text: group })); }
+          rows.push(el('label', { class: 'pi', 'data-find': [i.no, i.name, i.group].join(' ').toLowerCase() }, [el('input', { type: 'checkbox', 'data-pick': n, checked: here && k === f.k, onchange: function (e) {
+            if (e.target.checked) putAt(d, i, p, f.k); else takeOut(i, p);
+            redo('[data-pick="' + n + '"]');
+          } })].concat(about(i), [el('span', { class: 'pw', text: !here ? t('impLeftOut') : k === f.k ? '' : nameOf[k] })])));
+        });
+        var list = el('div', { class: 'plist' }, rows), find = el('input', { type: 'search', class: 'txt', placeholder: t('impFind'), 'aria-label': t('impFind'), value: d.find || '', oninput: function (e) { d.find = e.target.value; seek(); } });
+        function seek() { var s = String(d.find || '').trim().toLowerCase(); Array.prototype.forEach.call(list.children, function (x) { x.hidden = !!s && (x.getAttribute('data-find') || '').indexOf(s) < 0; }); }
+        seek();
+        function shut() { d.pick = d.find = ''; redo('[data-add="' + f.k + '"]'); }
+        return el('div', { class: 'ppick' + (f.k === 'more' ? '' : ' pop') }, [el('div', { class: 'imprep' }, [find, el('span', { class: 'muted', text: t('impPickHint') }), el('button', { type: 'button', class: 'btn sm', 'data-close': '', text: t('impClose'), onclick: shut })]), list,
+          f.kind === 'quant' && rest ? el('div', { class: 'muted', text: count('impNeedNum', rest) }) : null]);
+      }
+      function asked(ref) {   // everything the document wants of one printed check, to read
+        var mine = used.filter(function (i) { return placeIn(i, p) === ref; });
+        return el('div', { class: 'ppick pop' }, [el('div', { class: 'imprep' }, [el('b', { text: nameOf[ref] + ' ≡' + mine.length }), el('button', { type: 'button', class: 'btn sm', 'data-close': '', text: t('impClose'), onclick: function () { d.pick = ''; redo('[data-all-of="' + ref + '"]'); } })]),
+          el('div', { class: 'plist' }, mine.map(function (i) { return el('div', { class: 'pi' }, [el('span')].concat(about(i, true))); }))]);
+      }
+      function lacks(i) { return !ro && (!i.cls || badLimit(i)); }
+      function plus(k) { var on = d.pick === k; return el('button', { type: 'button', class: 'pm', 'data-add': k, title: t('impPutIn'), 'aria-label': t('impPutIn') + ' ' + nameOf[k], 'aria-expanded': String(on), text: '＋', onclick: function () { d.pick = on ? '' : k; d.find = ''; redo(on ? '[data-add="' + k + '"]' : '.ppick input'); } }); }
+      function minus(i, k) { return el('button', { type: 'button', class: 'pm', 'data-out': idx(i), title: t('impTakeOut'), 'aria-label': t('impTakeOut') + ' ' + i.name, text: '－', onclick: function () { takeOut(i, p); redo('[data-add="' + k + '"]'); } }); }
+      function edit(i, text, lim) { return el('button', { type: 'button', class: 'it' + (lacks(i) ? ' need' : ''), 'data-item': idx(i), 'data-at': placeIn(i, p), title: lacks(i) ? [i.cls ? '' : t('impF_no-class'), badLimit(i) ? t('impLackLimit') : ''].filter(Boolean).join('、') : t('impOpenItem'), onclick: function () { go({ item: i }); } }, [text, lim ? el('span', { class: 'lim', text: lim }) : null]); }
+      function sheet() {
+        var rep = { process: p, items: [], quant: {} }, from = {}, F = QcForm, pick = A.pick;
+        used.forEach(function (i, k) { var it = stored(i, k, p); it.place = placeIn(i, p); from[it.seq] = i; rep.items.push(it); if (it.kind === 'quant') rep.quant[it.seq] = { values: new Array(QcTemplates.readings(p, it)) }; });
+        function boxes(list) { return list.map(function (x) { return '□' + x; }).join('  '); }
+        function printed(c) {   // what stands in a cell on paper before anybody writes in it
+          var opts = c.kind === 'enum' ? c.opts : c.kind === 'field' && c.f.t === 'enum' ? c.f.opts : '';
+          if (opts) return boxes(QcTemplates.OPTS[opts].map(pick));
+          if (c.na && rep.items.length && !F.linkedItems(rep, c.path.slice(7)).length) return t('na');   // as report.js sets it: the standard does not have this check
+          return c.kind === 'okng' ? boxes([t('ok'), t('ng')]) : c.kind === 'yesno' ? boxes([t('yes'), t('no')]) : c.kind === 'have' ? boxes([t('have'), t('none')]) : c.key === 'std' ? QcTemplates.sampStd(p) : '';
+        }
+        function flat(s) { return String(s || '').replace(/[\s:：]/g, '').replace(/汙/g, '污'); }
+        /* The text of the document under its check, unless it only repeats the name that is printed there. A sentence that
+         * stands there for each part is said once. A cell holds about five lines: with more than that the first ones are
+         * shown, and ≡ opens all of them (the same mark as on the page where the report is filled in). */
+        function wants(c) {
+          var all = F.linkedItems(rep, c.of), said = [], shown = [], room = 48;
+          all.forEach(function (it) {
+            var i = from[it.seq], same = said.filter(function (x) { return flat(x.name) === flat(it.name); })[0];
+            if (!same) said.push({ i: i, name: it.name, n: flat(QcTemplates.plainName(it)), of: i.applies }); else { same.of = same.of.concat(i.applies); if (!lacks(same.i)) same.i = i; }
+          });
+          said = said.filter(function (x) {
+            x.part = many ? d.groups.filter(function (g) { return x.of.indexOf(g.name) >= 0; }).map(function (g) { return g.name; }) : [];
+            if (x.part.length === d.groups.length) x.part = [];
+            return lacks(x.i) || x.part.length || !/[^\d.、．]/.test(x.n) || (flat(c.l.tw).indexOf(x.n) < 0 && flat(c.l.cn).indexOf(x.n) < 0);
+          });
+          said.forEach(function (x) {
+            var s = x.name + (x.part.length ? '（' + x.part.join('、') + '）' : '');
+            room -= s.replace(/[\u2e80-\uffff]/g, '**').length / 2; if (room >= 0) shown.push(edit(x.i, s));
+          });
+          return (shown.length < said.length ? [seeAll(c.of, all.length)] : []).concat(shown);
+        }
+        function seeAll(ref, n) { var on = d.pick === '=' + ref; return el('button', { type: 'button', class: 'pm all', 'data-all-of': ref, title: t('seeStd'), 'aria-label': t('seeStd') + ' ' + nameOf[ref], 'aria-expanded': String(on), text: '≡' + n, onclick: function () { d.pick = on ? '' : '=' + ref; redo(on ? '[data-all-of="' + ref + '"]' : '.ppick [data-close]'); } }); }
+        function entry(it, text, c, lim) {   // an item with its buttons
+          var i = from[it.seq], note = [partsOf(i), moved(i, p) ? t('impMoved') : ''].filter(Boolean).join('　');
+          return el('div', { class: 'ent' }, [el('span', {}, [edit(i, text, lim), note ? el('span', { class: 'muted', text: ' ' + note }) : null]), c.add && !ro ? plus(c.add) : null, ro ? null : minus(i, placeIn(i, p))]);
+        }
+        function limit(it) { return badLimit(from[it.seq]) ? '—' : F.tolerance(it); }
+        function cellOf(c) {
+          var it = c.it, label = c.l ? pick(c.l) : c.num ? String(c.num) : '', kids = [label], cls = 'f-' + c.t + (c.bar ? ' f-bar' : '');
+          if (c.t === 'spec') kids = c.bare ? [edit(from[it.seq], '', limit(it))] : [entry(it, (c.slot ? pick(c.slot) + '  ' : '') + F.itemName(it) + '  ', c, limit(it))];
+          else if (c.t === 'name') kids = [entry(it, F.itemName(it), c)];
+          else if (c.t === 'qual') kids = [boxes([t('ok'), t('ng')])];
+          else if (c.t === 'val') kids = [c.cells.map(printed).filter(Boolean).join('  ')];
+          else if (c.add && !ro) kids = [el('div', { class: 'ent' }, [el('span', { text: label }), plus(c.add)])];
+          else if (c.t === 'lab') kids = [label].concat(wants(c));
+          return el('td', { class: cls, colspan: c.w, rowspan: c.h > 1 ? c.h : null }, kids);
+        }
+        return el('table', { id: 'impForm' }, [el('colgroup', {}, Array.apply(null, Array(F.cols())).map(function () { return el('col'); }))].concat(F.rows(rep).filter(function (r) { return !r.some(function (c) { return c.exportOnly; }); }).map(function (r) { return el('tr', {}, r.map(cellOf)); })));
+      }
+      function row(f) {
+        var mine = used.filter(function (i) { return placeIn(i, p) === f.k; }), on = d.pick === f.k && !ro;
+        return el('div', { class: 'pf', 'data-field': f.k }, [el('div', { class: 'ph' }, [el('b', { text: nameOf[f.k] }), el('span', { class: 'muted', text: t('impMoreNote') })]),
+          el('div', { class: 'pb' }, mine.map(function (i) { return line(i, f); })),
+          ro ? el('span') : plus(f.k),
+          on ? pickList(f) : null]);
+      }
+      function allIn() { return el('button', { type: 'button', class: 'btn sm', 'data-all': '', text: t('impAllIn'), onclick: function () { rest.forEach(function (i) { putAt(d, i, p); }); redo(); } }); }
+      var over = !ro && fields.filter(function (f) { return f.k === d.pick && f.k !== 'more'; })[0], ask = /^=/.test(d.pick || '') && d.pick.slice(1);
+      var plan = el('div', { id: 'impPlan', 'data-proc': p }, [used.length ? null : el('div', { class: 'imprep none' }, [el('b', { text: t('impNoneIn') + (ro ? '' : t('impNoneDo')) }), ro || !rest.length ? null : allIn()]), el('div', { class: 'imprep hint' }, [ro ? null : el('span', { text: t('impFormDo') }), el('span', { text: t('impFormHint') }),
+        ro || !doc.items.some(function (i) { return moved(i, p); }) ? null : el('button', { type: 'button', class: 'btn sm', 'data-reset': '', text: t('impResetPlace'), onclick: function () { doc.items.forEach(function (i) { if (i.place) delete i.place[p]; }); redo(); } })])]
+        .concat([el('div', { class: 'wide' }, [sheet()])], over ? [pickList(over)] : ask && used.some(function (i) { return placeIn(i, p) === ask; }) ? [asked(ask)] : [], fields.filter(function (f) { return f.k === 'more'; }).map(row), left.length ? [el('div', { class: 'pf', 'data-field': 'out' }, [el('div', { class: 'ph' }, [el('b', { text: t('impLeftOut') }), ro || !rest.length || !used.length ? null : allIn()]),
+          el('div', { class: 'pb' }, left.map(function (i) {
+            return el('div', { class: 'pi', 'data-item': idx(i) }, [ro ? el('span') : el('button', { type: 'button', class: 'pm', 'data-in': idx(i), title: t('impPutIn'), 'aria-label': t('impPutIn') + ' ' + i.name, text: '＋', onclick: function () { putAt(d, i, p); redo('[data-out="' + idx(i) + '"]'); } })].concat(about(i), [el('span', { class: 'pw', text: nameOf[placeIn(i, p)] })]));
+          })), el('span')])] : []));
+      // everything moves after a click: the second half of a double click would hit another item
+      plan.addEventListener('click', function (e) { if (e.detail > 1) { e.stopPropagation(); e.preventDefault(); } }, true);
+      plan.addEventListener('click', function (e) { var x = plan.querySelector('.pop [data-close]'); if (x && !e.target.closest('.pop, button')) x.click(); });   // beside the list
+      return plan;
+    }
+    function viewBtn(v, text) { return el('button', { type: 'button', class: 'btn', 'data-view': v, 'aria-pressed': String(d.view === v), text: text, onclick: function () { view(v); } }); }
+    if (cats.length) b.appendChild(el('div', { id: 'impView', class: 'imprep', role: 'group' }, [el('span', { class: 'muted', text: t('impByForm') })].concat(rpts.map(function (r) { return viewBtn(r.p, r.text); }), [viewBtn('', t('impByCat'))])));
+    function view(v) { d.view = v; d.only = false; d.pick = d.find = ''; draw(); var e = document.querySelector('#impView [data-view="' + v + '"]'); if (e) e.focus({ preventScroll: true }); }
+    if (cats.length && d.view) { b.appendChild(formView(d.view)); overForm({}); }
+    else if (cats.length) b.appendChild(el('div', { id: 'impCats' }, [el('div', { class: 'cath hd' }, [el('span', { text: t('category') })].concat(rpts.map(function (r) { return el('span', { text: r.text }); }), [el('span', { text: t('impWo') })]))]
       .concat(cats.map(catBox), d.groups.filter(function (g) { return g.on; }).map(function (g) {   // what each part brings into each report
         return el('div', { class: 'cath sum', 'data-sum': g.name }, [el('span', { text: [t('impTotal'), many ? g.name : ''].filter(Boolean).join('　') })].concat(rpts.map(function (r) { return el('b', { 'data-rpt': r.p, text: String(countFor(d, g, r.p).n) }); }), [el('span', {})]));
       }))));
@@ -545,6 +714,16 @@
     }
     status();
   }
+  /* The list of a table lies over the form, under the ＋ that opened it: nothing on the form moves. */
+  function overForm(keep) {
+    var pop = document.querySelector('#impPlan > .pop'), b = pop && document.querySelector('#impForm [aria-expanded="true"]'); if (!b) return;
+    var plan = pop.parentNode, r = plan.getBoundingClientRect(), q = b.getBoundingClientRect(); plan.style.minHeight = '';
+    pop.style.left = keep.left || Math.max(0, Math.min(q.left - r.left - 24, plan.clientWidth - pop.offsetWidth)) + 'px'; pop.style.top = keep.top || (q.bottom - r.top + 6) + 'px';
+    plan.style.minHeight = (pop.offsetTop + pop.offsetHeight + 12) + 'px';   // the frame of the QMS page is as tall as this page
+  }
+  window.addEventListener('resize', function () { overForm({}); });
+  document.addEventListener('keydown', function (e) { var x = e.key === 'Escape' && document.querySelector('#imp:not([hidden]) #impPlan [data-close]'); if (x) x.click(); });
+  var jumped = false;   // go() put something else under the mouse: the rest of a double click must not hit it
   function open(app) {
     A = app;
     var dlg = document.getElementById('imp');
@@ -555,6 +734,8 @@
       $('#impPick').onchange = function (e) { addFiles(e.target.files); e.target.value = ''; };
       dlg.addEventListener('dragover', function (e) { e.preventDefault(); }); dlg.addEventListener('drop', function (e) { e.preventDefault(); addFiles(e.dataTransfer.files); });
       $('#impClose').onclick = function () { show(false); }; $('#impSave').onclick = saveAll;
+      dlg.addEventListener('mousedown', function (e) { if (e.detail <= 1) jumped = false; pressed = e.button === 0 && !!e.target.closest('button'); }, true);
+      ['mousedown', 'click'].forEach(function (k) { dlg.addEventListener(k, function (e) { if (jumped && e.detail > 1) { e.preventDefault(); e.stopPropagation(); } }, true); });
     }
     if (docs.length && docs.every(function (d) { return d.state === 'saved' || d.state === 'skip' || d.state === 'refused' || d.state === 'fail'; })) { docs = []; cur = null; }
     var S = A.sites && A.sites();   // files still open keep the plant they were read for
