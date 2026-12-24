@@ -11,9 +11,11 @@
   function up(s) { return String(s == null ? '' : s).trim().toUpperCase(); }
   /* rows: every saved version for one part number and one report. Returns what may be used, normally one:
    * the newest version of the strongest source. Several only when that source holds standards for different models;
-   * a version without a model counts for every model, so it replaces what is older. */
+   * a version without a model counts for every model, so it replaces what is older. A version that was changed (based_on of a
+   * later one) is out, also when the change was the model: else the old model would stay in force next to the new one. */
   function candidates(rows) {
-    var list = rows.slice().sort(function (a, b) { return RANK.indexOf(a.source_type) - RANK.indexOf(b.source_type) || b.ver - a.ver; });
+    var old = rows.map(function (r) { return r.based_on; }).filter(Boolean);
+    var list = rows.filter(function (r) { return old.indexOf(r.ver) < 0; }).sort(function (a, b) { return RANK.indexOf(a.source_type) - RANK.indexOf(b.source_type) || b.ver - a.ver; });
     var keep = [];
     list.forEach(function (r) {
       if (r.source_type !== list[0].source_type) return;
@@ -94,11 +96,15 @@
       figGet: function (h) { return Promise.resolve(figs()[h] || ''); },
       saveStandards: function (rows) {
         var list = all(), saved = rows.map(function (r) {
-          var row = Object.assign({ id: list.length + 1, ver: list.filter(function (x) { return x.partno === r.partno && x.process === r.process; }).length + 1, created_at: new Date().toISOString(), created_by: '' }, r);
+          var row = Object.assign({ id: list.reduce(function (m, x) { return Math.max(m, x.id); }, 0) + 1, ver: list.filter(function (x) { return x.partno === r.partno && x.process === r.process; }).reduce(function (m, x) { return Math.max(m, x.ver); }, 0) + 1, created_at: new Date().toISOString(), created_by: '' }, r);
           list.push(row); return row;
         });
         try { localStorage.setItem(KEY, JSON.stringify(list)); } catch (e) { return Promise.reject(e); }
         return Promise.resolve(saved);
+      },
+      deleteStandard: function (id) {
+        try { localStorage.setItem(KEY, JSON.stringify(all().filter(function (r) { return r.id !== id; }))); } catch (e) { return Promise.reject(e); }
+        return Promise.resolve();
       }
     };
   }

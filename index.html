@@ -13886,6 +13886,8 @@ const QMS_ADMIN_TABS = ['std', 'sys'];
 function qmsIsSysAdmin() { const s = getSession(); return !!s && !s.isSupplier && s.sysAdmin === true; }
 // 誰能匯入檢驗標準＝原 QMS 的「🟠 修改」以上（修改、刪除、全部），供應商不算（2026-12-21 使用者決定）。真正擋的是資料庫 qms_sf_can_import()，兩邊同一條規則
 function sfCanImport() { const s = getSession(); return !!s && !s.isSupplier && !!(ROLE_CAPS[getCurrentUserRole()] || {}).edit; }
+// 誰能刪檢驗標準＝原 QMS 的「🔴 刪除」以上（刪除、全部），供應商不算（2026-12-24 使用者決定）。真正擋的是資料庫 qms_sf_can_delete_std()（sql/QMS_SF_08）
+function sfCanDelStd() { const s = getSession(); return !!s && !s.isSupplier && !!(ROLE_CAPS[getCurrentUserRole()] || {}).del; }
 function qmsAllowedTabs() {
   const s = getSession(), map = s?.isSupplier ? SUPPLIER_ROLE_TABS : ROLE_TABS;
   const tabs = (map[getCurrentUserRole()] || map.query || ROLE_TABS.query).slice();
@@ -14760,7 +14762,8 @@ const SF_TXT = {
   'vi':    { signFilter: 'Ký duyệt Sign-off', signMine: 'Chờ tôi ký', signBtn: 'Ký duyệt', awaitSign: 'Chờ ký', signedAll: 'Đã ký đủ', paper: 'Mẫu giấy', old: 'Biểu mẫu gốc', noSubmit: 'Cần quyền "Nhập" trở lên để gửi' },
   'th':    { signFilter: 'ลงนาม Sign-off', signMine: 'รอฉันลงนาม', signBtn: 'ลงนาม', awaitSign: 'รอลงนาม', signedAll: 'ลงนามครบ', paper: 'แบบกระดาษ', old: 'แบบฟอร์มเดิม', noSubmit: 'ต้องมีสิทธิ์ "กรอกข้อมูล" ขึ้นไปจึงส่งได้' }
 };
-const SF_ADMIN_TXT = { 'zh-TW': '匯入檢驗標準需要「修改」以上權限', 'zh-CN': '导入检验标准需要“修改”以上权限', 'vi': 'Cần quyền "Sửa" trở lên để nhập tiêu chuẩn', 'th': 'ต้องมีสิทธิ์ "แก้ไข" ขึ้นไปจึงนำเข้ามาตรฐานได้' };
+const SF_ADMIN_TXT = { 'zh-TW': '匯入或修改檢驗標準需要「修改」以上權限', 'zh-CN': '导入或修改检验标准需要“修改”以上权限', 'vi': 'Cần quyền "Sửa" trở lên để nhập hoặc sửa tiêu chuẩn', 'th': 'ต้องมีสิทธิ์ "แก้ไข" ขึ้นไปจึงนำเข้าหรือแก้ไขมาตรฐานได้' };
+const SF_DEL_TXT = { 'zh-TW': '刪除檢驗標準需要「刪除」以上權限，而且只能刪本廠的', 'zh-CN': '删除检验标准需要“删除”以上权限，而且只能删本厂的', 'vi': 'Cần quyền "Xóa" trở lên để xóa tiêu chuẩn, và chỉ xóa được của nhà máy mình', 'th': 'ต้องมีสิทธิ์ "ลบ" ขึ้นไปจึงลบมาตรฐานได้ และลบได้เฉพาะของโรงงานตนเอง' };
 function sfT(k) { return (SF_TXT[currentLang] || SF_TXT['zh-TW'])[k]; }
 function sfSession() { const s = getSession(); return s && s.userName && !s.isSupplier ? s : null; }   // 供應商照用原版表單
 function sfActive() { return SF.on && !!sfSession(); }
@@ -14930,6 +14933,10 @@ window.QSF_HOST = {
   audit: async key => (await sbFetchAllRows(SUPABASE_URL + '/rest/v1/qms_sf_audit?select=id,entry&local_key=eq.' + encodeURIComponent(key) + '&order=id.asc', { key: r => String(r.id) })).map(r => r.entry),
   // 檢驗標準（qms_sf_standards）：每次匯入新增一版，舊版留存。來源順序與「哪一版生效」在 qc-report/lib/stdstore.js
   canImport: () => sfCanImport(),   // 原 QMS「修改」以上
+  // 修改、刪除一份標準：角色要夠，而且是本廠的（看得到別廠的人不能動別廠的；系統管理員、虛擬管理員不限）
+  canEditStd: site => sfCanImport() && QSF_HOST.stdMine(site),
+  canDeleteStd: site => sfCanDelStd() && QSF_HOST.stdMine(site),
+  stdMine: site => { const s = QSF_HOST.stdSites(); return s.pick || (!!s.own && s.own === site); },
   canSign: (key, slot) => sfCanSign(sfRecOf(key), slot),
   signs: async (key, fresh) => { if (fresh) await sfPullSigns().catch(e => console.warn('sfPullSigns', e)); return sfSignsOf(sfRecOf(key)); },
   // 錯誤訊息以 sf-sign:<代碼> 開頭（資料庫給的），報告頁照代碼顯示原因
@@ -14945,8 +14952,8 @@ window.QSF_HOST = {
     try { if (document.getElementById('hist-tbody')) sortAndRenderHist(); } catch (e) {}
     return SF.signs[rec.dbId][slot];
   },
-  sfStd: async (q, body) => {
-    const res = await fetch(SUPABASE_URL + '/rest/v1/qms_sf_standards?' + q, { method: body ? 'POST' : 'GET', body: body ? JSON.stringify(body) : undefined,
+  sfStd: async (q, body, method) => {
+    const res = await fetch(SUPABASE_URL + '/rest/v1/qms_sf_standards?' + q, { method: method || (body ? 'POST' : 'GET'), body: body ? JSON.stringify(body) : undefined,
       headers: { 'apikey': SUPABASE_KEY, 'Authorization': sbAuthBearer(), 'Content-Type': 'application/json', 'Prefer': 'return=representation' } });
     if (!res.ok) throw new Error('qms_sf_standards HTTP ' + res.status + ' ' + (await res.text()).slice(0, 200));
     return res.json();
@@ -14960,7 +14967,7 @@ window.QSF_HOST = {
     return { own, pick, name, list };
   },
   stdMeta: async q => {
-    const cols = 'id,site_code,partno,process,ver,doc_rev,doc_no,source_type,source_file,part_name,part_kind,model,sampling,created_by,created_at', out = [];
+    const cols = 'id,site_code,partno,process,ver,doc_rev,doc_no,source_type,source_file,part_name,part_kind,model,sampling,based_on,created_by,created_at', out = [];
     for (let from = 0; ; from += 1000) { const d = await QSF_HOST.sfStd('select=' + cols + q + '&order=id&limit=1000&offset=' + from); out.push(...d); if (d.length < 1000) return out; }
   },
   stdAll: () => QSF_HOST.stdMeta(''),
@@ -14975,6 +14982,12 @@ window.QSF_HOST = {
   saveStandards: rows => {
     if (!QSF_HOST.canImport()) return Promise.reject(Object.assign(new Error('no permission'), { userMessage: SF_ADMIN_TXT[currentLang] || SF_ADMIN_TXT['zh-TW'] }));
     return QSF_HOST.sfStd('select=*', rows.map(r => Object.assign({ created_by: QSF_HOST.user() }, r)));
+  },
+  // 資料庫擋下時不會報錯，只是刪到 0 筆，所以要看回來幾筆
+  deleteStandard: async id => {
+    const no = () => Object.assign(new Error('no permission'), { userMessage: SF_DEL_TXT[currentLang] || SF_DEL_TXT['zh-TW'] });
+    if (!sfCanDelStd()) throw no();
+    if (!(await QSF_HOST.sfStd('select=id&id=eq.' + Number(id), null, 'DELETE')).length) throw no();
   },
   // 檢驗項目的附圖（qms_sf_figures，sql/QMS_SF_03_figures.sql）：一張圖一筆，以內容的 SHA-256 當鍵，同一張不重存；有人點開才讀
   sfFig: async (q, body) => {
