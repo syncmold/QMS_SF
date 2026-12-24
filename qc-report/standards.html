@@ -160,6 +160,7 @@
   function draw() {
     document.documentElement.lang = (I.LANGS.filter(function (l) { return l.k === state.lang; })[0] || {}).html || 'zh-Hant';
     document.querySelectorAll('[data-i18n]').forEach(function (n) { n.textContent = t(n.getAttribute('data-i18n')); });
+    $('#btnStd').hidden = !!HOST && !HOST.canImport();   // someone who may only look; the database refuses an import as well
     $('#q').placeholder = t('stdSearch'); $('#q').setAttribute('aria-label', t('stdSearch'));
     var s = $('#proc'), was = s.value; s.innerHTML = ''; s.setAttribute('aria-label', t('stdReport'));
     s.appendChild(el('option', { value: '', text: t('stdAllRep') })); TPL.PROCESSES.forEach(function (p) { s.appendChild(el('option', { value: p, text: procName(p), selected: p === was })); });

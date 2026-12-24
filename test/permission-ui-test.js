@@ -1,5 +1,5 @@
 /*
- * 誰看得到「檢驗標準管理」（原 QMS「修改」以上）和「設定」（只有資料庫名單上的系統管理員）。假登入、假資料，網路全部攔截，不連資料庫。
+ * 誰看得到「檢驗標準管理」（原 QMS「修改」以上，或在只能看的名單上）和「設定」（只有資料庫名單上的系統管理員）。假登入、假資料，網路全部攔截，不連資料庫。
  * 這裡只測畫面；真正擋寫入的是資料庫規則，測試在 permission-db-test.js。
  *   NODE_PATH=<有 playwright 的 node_modules> [BROWSER=msedge] [SHOTS=<資料夾>] node test/permission-ui-test.js
  */
@@ -145,6 +145,29 @@ async function sysAdmin(browser) {
   await f.evaluate(() => { const D = QcStdImport.state().docs; D.splice(D.findIndex((x) => x.file === 'nine-dwg.pdf'), 1); });
   await f.evaluate(() => document.getElementById('impClose').click()); await f.evaluate(() => document.getElementById('btnStd').click()); await f.waitForFunction(() => document.body.classList.contains('importing')); ok((await f.inputValue('#impSite')) === 'SH', '下一次匯入回到本廠'); ok(!x.errors.length, '頁面錯誤 ' + x.errors.slice(0, 2)); await x.ctx.close();
 }
+// 只能看檢驗標準的名單：角色照舊是「查詢」，多這一頁，沒有匯入
+async function viewer(browser) {
+  const db = fakeStds(['SF', 'SH']), x = await open(browser, who('query', { stdView: true, viewSites: ['SF'] }), db), p = x.page;
+  ok((await x.menu()) === 'std,sec-admin', '名單上的「查詢」看得到檢驗標準管理，看不到設定：' + await x.menu());
+  const f = await x.std(); ok((await keys(f)) === 'SF,SH', '看得到本廠和跨廠範圍的標準 ' + await keys(f)); ok(!(await f.isVisible('#btnStd')), '沒有匯入按鈕'); await x.shot('viewer');
+  for (const l of ['zh-CN', 'vi', 'th', 'zh-TW']) { await p.evaluate((l) => setLang(l), l); await p.waitForTimeout(80); ok((await x.menu()) === 'std,sec-admin' && !(await f.isVisible('#btnStd')), l + ' 換語言後一樣'); }
+  await f.click('tr[data-site="SF"]'); await f.waitForFunction(() => /SF 的項目/.test(document.getElementById('items').innerText)); ok(await f.isVisible('#detail'), '打得開版本和項目'); await x.shot('viewer_detail');
+  ok((await save(p)) === NO && !db.posted.length, '從主控台叫也不能匯入');
+  for (const t of ['sys', 'fai']) { await p.evaluate((t) => switchTab(t), t); ok(!(await p.isVisible('#tab-' + t)), '其他權限不變，打不開 ' + t); }
+  await poke(x); ok(!x.writes.length, '從主控台叫設定的存檔也不會送出：' + x.writes);
+  await p.click('#qs-nav-std'); await p.reload(); await p.waitForTimeout(900); ok(await p.isVisible('#tab-std'), '重新整理還停在檢驗標準管理');
+  ok(!x.errors.length, '頁面錯誤 ' + x.errors.slice(0, 2)); await x.ctx.close();
+  const e = await open(browser, who('editor', { stdView: true }), db), g = await e.std(); ok(await g.isVisible('#btnStd'), '「修改」在名單上，匯入照舊'); await e.ctx.close();
+  const s = await open(browser, who('query', { stdView: true, isSupplier: true, supplierCode: 'S1' })); ok((await s.menu()) === '', '供應商在名單上也沒有'); await s.ctx.close();
+  // 登入時問資料庫；問不到、還沒跑 SQL 就當不在名單上
+  for (const [name, status, body, want] of [['名單上', 200, 'true', 'std,sec-admin'], ['不在名單上', 200, 'false', ''], ['問不到', 500, '{}', ''], ['還沒跑 SQL', 404, '{}', '']]) {
+    const y = await open(browser, who('query')), q = y.page;
+    await q.route('**/rest/v1/rpc/qms_sf_is_std_viewer', (r) => r.fulfill({ status, contentType: 'application/json', body }));
+    await q.route('**/rest/v1/qms_profiles?id=*', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([{ id: 'u', email: 'n@t', name: '新登入', site_code: 'SH', account_type: 'site', qms_role: 'query', active: true, can_access_qms: true }]) }));
+    await q.evaluate(async () => qmsEnterInternal(await sbAuthAfterToken('t', 'r', 'u', false, true), 'n@t', true)); await q.waitForTimeout(500);
+    ok((await y.menu()) === want && (await q.evaluate(() => getCurrentUserRole())) === 'query', '登入，' + name + '：' + await y.menu()); ok(!y.errors.length, name + ' 頁面錯誤 ' + y.errors.slice(0, 2)); await y.ctx.close();
+  }
+}
 async function noPlant(browser) {
   const db = fakeStds(SITES), x = await open(browser, who('admin', { isAdmin: true, site: '__admin__' }), db), p = x.page, f = await x.std();
   await f.click('#btnStd'); await putDoc(f, 'a.pdf'); await f.evaluate(() => { const b = document.getElementById('impSave'); b.disabled = false; b.click(); }); await p.waitForTimeout(200);
@@ -154,7 +177,9 @@ async function noPlant(browser) {
 
 (async () => {
   const browser = await chromium.launch(process.env.BROWSER ? { channel: process.env.BROWSER } : {});
-  await Promise.all([ordinary, importer, login, admin, bySite].map((f) => f(browser).catch((e) => { fails++; console.log('  CRASH ' + f.name, e.stack); })));
+  const run = (f) => f(browser).catch((e) => { fails++; console.log('  CRASH ' + f.name, e.stack); });
+  await Promise.all([ordinary, importer, login, admin, bySite].map(run));
+  await run(viewer);
   await browser.close();
   console.log((fails ? 'FAILED ' : 'PASSED ') + (checks - fails) + '/' + checks); process.exit(fails ? 1 : 0);
 })();
