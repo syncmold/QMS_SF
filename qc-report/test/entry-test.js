@@ -661,6 +661,69 @@ async function testFixedCells(page) {
   ok(await wide() === w0 && await page.textContent('#defMA') === '88', 'the defect count keeps its width when the count beside it grows: ' + w0 + ' ' + await wide());
 }
 
+/* An item stands where the standard says (templates.js, placed()); one check of the form can answer for several items. */
+async function testPlaces(page) {
+  console.log('• items in their field of the form, one check for several items');
+  const S = '標注尺寸檢測', PACK = '包裝檢驗';
+  await page.evaluate(([S, PACK]) => {
+    const it = (seq, group, name, unit, o) => Object.assign({ seq, group, name, unit: unit || '', kind: unit ? 'quant' : 'qual', cls: 'MA', method: '', flags: [], no: '', page: '1' }, unit ? { nominal: 1, lsl: 0, usl: 2, decimals: 2 } : {}, o);
+    const items = [it(1, S, '①A GAP a/b', 'mm', { no: '①A' }), it(2, S, '①A STEP a/b', 'mm', { no: '①A' }), it(3, S, '② 寬度', 'mm', { no: '②' }), it(4, 'TILT', '上推', 'kgf'), it(5, PACK, '單體包裝:袋不可破損'), it(6, PACK, '整體包裝:數量'), it(7, PACK, '整體包裝:箱不可破損'), it(8, '外觀', '毛刺:不可有'), it(9, '外觀', '顏色:均勻')];
+    return QcStdStore.local().saveStandards(['FQC', 'OQC', 'IPQC'].map((process) => ({ partno: 'PLACE-1', process, source_type: 'SIP', source_file: 'p.pdf', doc_no: 'D', doc_rev: 'A', model: '', part_name: 'p', items })));
+  }, [S, PACK]);
+  const load = async (proc) => { await tab(page, proc); await page.evaluate(() => QcApp.newReport()); await page.fill('[data-path="header.partNo"]', 'PLACE-1'); await page.dispatchEvent('[data-path="header.partNo"]', 'change'); await page.waitForFunction(() => QcApp.state.r.items.length === 9); };
+  const table = () => page.evaluate(() => { const r = QcApp.state.r, out = {}; let area = ''; QcForm.rows(r).forEach((row) => row.forEach((c) => { if (c.t === 'lab' && c.l && /^(尺寸檢驗|功能檢驗)$/.test(c.l.tw)) area = c.l.tw; if (c.t === 'spec') out[c.it.seq] = area + '/' + r.quant[c.it.seq].values.length; })); return JSON.stringify(out); });
+  await load('FQC'); let g = await table(); ok(g === '{"1":"功能檢驗/5","2":"功能檢驗/5","3":"尺寸檢驗/3","4":"功能檢驗/5"}', 'FQC: GAP and STEP with a balloon stand under 功能檢驗 with 5 readings: ' + g);
+  await load('OQC'); g = await table(); ok(g === '{"1":"功能檢驗/3","2":"功能檢驗/3","3":"尺寸檢驗/3","4":"功能檢驗/6"}', 'OQC: ' + g);
+  ok(await page.evaluate(() => QcForm.rows(QcApp.state.r).some((row) => { const s = row.filter((c) => c.t === 'spec').map((c) => c.it.seq); return s.join() === '4,1'; })), 'movement left, GAP / STEP right in the same row');
+  for (const [proc, ref, yes, no] of [['FQC', 'appear.a8', 'ok', 'ng'], ['IPQC', 'docs.d7', 'yes', 'no']]) {
+    const P = 'blocks.' + ref, st = () => page.evaluate((R) => { const r = QcApp.state.r; return [QcReport.getPath(r, 'blocks.' + R), [5, 6, 7].map((s) => r.qual[s].result || '-').join('/'), [...document.querySelectorAll('#qual tr[data-seq]')].map((x) => x.dataset.seq).join('')].join(' '); }, ref);
+    await load(proc); ok(await st() === ' -/-/- ', proc + ' nothing answered yet: ' + await st());
+    await press(page, P, yes); ok(await st() === yes + ' pass/pass/pass ', proc + ' OK answers all: ' + await st());
+    await press(page, P, no); ok(await st() === no + ' -/-/- 567', proc + ' NG asks which one: ' + await st());
+    ok(await page.evaluate(() => { QcApp.refresh(); return QcApp.state.issues.filter((x) => /^qual\.[567]$/.test(x.path)).length === 3; }), proc + ' and cannot be submitted before that');
+    await press(page, P, no); ok(await st() === ' -/-/- 567' || await st() === ' -/-/- ', proc + ' a second click takes it back: ' + await st()); await press(page, P, no);
+    await page.click('#allPass'); ok(await st() === no + ' -/-/- 567', proc + ' 其餘全部 Pass leaves the open question open: ' + await st());
+    await page.evaluate(() => { QcApp.state.shown = {}; QcApp.render(); }); ok(await st() === no + ' -/-/- 567', proc + ' still asked after the page is drawn anew: ' + await st());
+    await page.click('#qual tr[data-seq="6"] .seg button.f'); ok(/ pass\/fail\/pass /.test(await st()) && (await st()).startsWith(no), proc + ' the others turn OK, one defect: ' + await st());
+    ok(await page.evaluate(() => QcReport.defectsByClass(QcApp.state.r).MA) === 1, proc + ' one defect counted');
+    await page.click('#qual tr[data-seq="6"] .seg button.p'); ok((await st()).startsWith(yes + ' pass/pass/pass'), proc + ' put right: ' + await st());
+  }
+  // another part: the NG belonged to the items of the part before
+  await page.evaluate(() => QcStdStore.local().saveStandards([{ partno: 'PLACE-2', process: 'FQC', source_type: 'SIP', source_file: 'q.pdf', doc_no: 'E', doc_rev: 'A', model: '', part_name: 'q', items: [1, 2].map((seq) => ({ seq, group: '包裝檢驗', name: '單體包裝:' + seq, unit: '', kind: 'qual', cls: 'MA', method: '', flags: [], no: '', page: '1' })) }]));
+  await load('FQC'); await press(page, 'blocks.appear.a8', 'ng'); ok(await page.evaluate(() => QcReport.hasReadings(QcApp.state.r)), 'an NG not named yet counts as a result, so changing the part asks first');
+  await page.evaluate(() => { window.confirm = () => true; }); await page.fill('[data-path="header.partNo"]', 'PLACE-2'); await page.dispatchEvent('[data-path="header.partNo"]', 'change'); await page.waitForFunction(() => QcApp.state.r.items.length === 2);
+  ok(await page.evaluate(() => { const r = QcApp.state.r; return r.blocks.appear.a8 === '' && !document.querySelectorAll('#qual tr[data-seq]').length; }), 'the next part starts without the NG of the part before');
+  // the time of the check is the time of the first result, also when that is an NG on a check with several items
+  await load('IPQC'); await page.evaluate(() => { QcApp.state.r.header.patrolTime = '01:11'; }); await press(page, 'blocks.docs.d7', 'no'); await page.click('#qual tr[data-seq="6"] .seg button.f');
+  ok(await page.evaluate(() => QcApp.state.r.header.patrolTime !== '01:11'), 'the first result sets the time');
+  // the log says what the answers were before, and nothing about the check itself
+  await load('FQC'); await page.click('#allPass'); await press(page, 'blocks.appear.a8', 'ng'); await page.waitForTimeout(120);
+  ok(await page.evaluate(() => { const b = document.querySelector('#qual tr[data-seq="5"]').getBoundingClientRect(), bar = [...document.querySelectorAll('body *')].filter((e) => getComputedStyle(e).position === 'fixed' && e.getClientRects().length && e.getBoundingClientRect().top > innerHeight / 2).map((e) => e.getBoundingClientRect().top); return b.top >= 0 && b.bottom <= Math.min(innerHeight, ...bar); }), 'the rows to choose from are on the screen');
+  await page.click('#qual tr[data-seq="6"] .seg button.f'); const log = await page.evaluate(() => QcReport.pack(QcApp.state.r).audit.filter((a) => /^(qual|blocks)/.test(a.path)).map((a) => a.path + ' ' + a.old + '>' + a.val).join(', '));
+  ok(/qual\.6\.result pass>, .*qual\.6\.result >fail/.test(log) && !/blocks/.test(log), 'log of OK turned NG: ' + log);
+  // submitted: the form is locked, what a check stands for can still be read
+  await page.evaluate(() => { const r = QcApp.state.r; r.status = 'submitted'; QcApp.state.shown = {}; QcApp.render(); }); const n0 = await page.locator('#qual tr[data-seq]').count(); await page.click('#sheet [data-std="appear.a8"]');
+  ok(await page.locator('#qual tr[data-seq]').count() === 3 && n0 === 1 && await page.evaluate(() => document.querySelector('#qual tr[data-seq="5"] .seg button').matches(':disabled')), 'a submitted report still shows the standards of a check, locked');
+  await page.focus('#sheet [data-std="appear.a8"]'); await page.keyboard.press('Enter'); ok(await page.locator('#qual tr[data-seq]').count() === 1, 'also with the keyboard');
+  await page.evaluate(() => { QcApp.state.r.status = 'draft'; });
+  await load('FQC'); await page.click('#sheet [data-std="appear.a8"]'); ok(await page.locator('#qual tr[data-seq]').count() === 3 && await page.getAttribute('#sheet [data-std="appear.a8"]', 'aria-expanded') === 'true', '≡ lists the standards of a check'); await page.click('#sheet [data-std="appear.a8"]'); ok(await page.locator('#qual tr[data-seq]').count() === 0, 'and closes them');
+  // a report from before 2026-12-24 has no place: what is measured moves to its right table, answers given by hand stay as they are
+  const old = await page.evaluate(() => {
+    const r = JSON.parse(JSON.stringify(QcApp.state.r)); r.items.forEach((i) => { delete i.place; }); r.auto = {}; r.blocks.appear.a8 = 'ok'; r.status = 'submitted';
+    const h = QcReport.canonical(r), b = QcReport.unpack(QcReport.pack(r)); QcReport.compute(b, {}); return [h === QcReport.canonical(QcReport.unpack(QcReport.pack(r))), b.blocks.appear.a8, b.items.filter((i) => i.kind === 'qual').every((i) => !QcForm.holds(b, i)), !b.items[0].place].join();
+  });
+  ok(old === 'true,ok,true,true', 'an older report keeps its answers and its hash: ' + old);
+  // it may also hold more readings than the table of the item has columns now: none of them may disappear
+  for (const [proc, n] of [['FQC', 5], ['OQC', 6]]) {
+    const got = await page.evaluate(([proc, n]) => {
+      const it = (seq, group, name) => ({ seq, group, name, unit: 'mm', kind: 'quant', cls: 'MA', method: '', flags: [], nominal: 1, lsl: 0, usl: 2, decimals: 2 }), v = (k) => Array.from({ length: k }, (x, i) => (1 + i / 100).toFixed(2));
+      const r = Object.assign(QcReport.newReport(proc), { items: [it(1, '功能標注尺寸檢測', '寬度'), it(2, '功能', '間隙 C'), it(3, '標注尺寸檢測', '長度')], quant: { 1: { values: v(n) }, 2: { values: v(n) }, 3: { values: v(3) } } }); r.quant[1].values[3] = '';
+      QcReport.upgradeDraft(r); const c = {}; QcForm.rows(r, 'paper').forEach((row) => row.forEach((x) => { if (x.t === 'read') c[x.it.seq] = (c[x.it.seq] || 0) + 1; })); return JSON.stringify(c);
+    }, [proc, n]);
+    ok(got === JSON.stringify({ 1: n, 2: n, 3: 3 }), proc + ' an older report shows every reading it holds: ' + got);
+  }
+}
+
 (async () => {
   const browser = await chromium.launch(process.env.BROWSER ? { channel: process.env.BROWSER } : {});
   const { ctx, page, errors } = await setup(browser);
@@ -673,6 +736,7 @@ async function testFixedCells(page) {
     await testPages(page);
     await testFields(page);
     await testRetest(page);
+    await testPlaces(page);
     await testFixedCells(page);
     await page.screenshot({ path: process.env.SHOT || path.join(require('os').tmpdir(), 'qc-entry.png'), fullPage: false });
     ok(errors.length === 0, 'console errors at end: ' + errors.slice(0, 3).join(' | '));

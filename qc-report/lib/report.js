@@ -49,7 +49,10 @@
   /* Swap the inspection items (another part was picked); header and blocks stay. */
   function setItems(r, standard) {
     r.part = standard ? standard.part : ''; r.standardSource = standard ? standard.source : '';
-    r.items = standard ? standard.items : []; r.qual = {}; r.quant = {};
+    // the report keeps where each item stands: a rule that learns more later on does not move the items of a report
+    r.items = standard ? standard.items.map(function (it) { return Object.assign({}, it, { place: TPL.placeOf(r.process, it) }); }) : []; r.qual = {}; r.quant = {};
+    // an answer that belonged to the items of the part before goes with them
+    Object.keys(r.auto || {}).forEach(function (k) { if (r.auto[k] === 1 && k.indexOf('.') > 0 && getPath(r, 'blocks.' + k) != null) { setPath(r, 'blocks.' + k, ''); delete r.auto[k]; } });
     setSampling(r, standard && standard.sampling);
     r.items.forEach(function (it) {
       if (it.kind === 'quant') r.quant[it.seq] = { values: new Array(TPL.readings(r.process, it)).fill(''), note: '' };
@@ -64,11 +67,13 @@
     if (!t['sampling.level']) r.sampling.level = Z.LEVELS.indexOf(s.level) >= 0 ? s.level : 'II';
     Object.keys(usual).forEach(function (c) { if (!t['sampling.aql.' + c]) r.sampling.aql[c] = s[c] === 0 || Z.AQLS.map(Number).indexOf(s[c]) >= 0 ? s[c] : usual[c]; });
   }
-  function hasReadings(r) {
+  function answered(r) {
     return r.items.some(function (it) {
       return it.kind === 'qual' ? !!(r.qual[it.seq] || {}).result : r.quant[it.seq].values.some(function (v) { return v !== '' && v != null; });
     });
   }
+  /* Is there something to lose? Also an NG on a check whose item is not named yet. */
+  function hasReadings(r) { return answered(r) || Object.keys(r.auto || {}).some(function (k) { return r.auto[k] === 1 && /^(ng|no)$/.test(getPath(r, 'blocks.' + k) || ''); }); }
 
   /* Fields the system fills first and the user may change. Until the first entry they follow
    * the clock, so a page left open overnight does not carry yesterday's date. The first result sets them
@@ -202,17 +207,18 @@
     return null;
   }
 
-  /* Checks of the form that are also items of the part's standard (`m` in templates.js) take their
-   * answer from there. r.auto marks a linked check; a mark 'na' = 不適用 set by the system. */
+  /* Checks of the form that answer for items of the part's standard (templates.js, placed()) take their
+   * answer from there. r.auto marks a linked check; a mark 'na' = 不適用 set by the system.
+   * One check can answer for several items. NG on such a check does not yet say which one: it stays NG
+   * and the items stay open until one of them is marked (settle()). */
   function linkChecks(r) {
     TPL.T[r.process].blocks.forEach(function (b) {
       (Array.isArray(b.rows) ? b.rows : []).forEach(function (row) {
-        if (!row.m) return;
-        var bv = r.blocks[b.k] = r.blocks[b.k] || {}, mark = b.k + '.' + row.k;
-        var res = r.items.filter(function (it) { return it.kind === 'qual' && row.m.test(TPL.plainName(it)); })
-          .map(function (it) { return (r.qual[it.seq] || {}).result; });
+        var mark = b.k + '.' + row.k, res = itemsAt(r, mark).map(function (it) { return (r.qual[it.seq] || {}).result; });
+        if (!row.m && !res.length && !r.auto[mark]) return;
+        var bv = r.blocks[b.k] = r.blocks[b.k] || {}, yesno = b.kind === 'yesno' || row.yesno, bad = yesno ? 'no' : 'ng';
         if (res.length) {
-          bv[row.k] = res.indexOf('fail') >= 0 ? (row.yesno ? 'no' : 'ng') : res.every(function (x) { return x === 'pass'; }) ? (row.yesno ? 'yes' : 'ok') : '';
+          bv[row.k] = res.indexOf('fail') >= 0 ? bad : res.every(function (x) { return x === 'pass'; }) ? (yesno ? 'yes' : 'ok') : res.length > 1 && bv[row.k] === bad ? bad : '';
           r.auto[mark] = 1;
         } else {
           if (r.auto[mark] === 1 || (r.auto[mark] === 'na' && !r.items.length)) { bv[row.k] = ''; delete r.auto[mark]; }
@@ -221,6 +227,7 @@
       });
     });
   }
+  function itemsAt(r, ref) { return r.items.filter(function (it) { return it.kind === 'qual' && TPL.placed(r.process, it) === ref; }); }
   function linked(r, b, row) { return (r.auto || {})[b.k + '.' + row.k] === 1; }
 
   /* Fill every green (auto) field. lookups: { parts, workOrders, vendors } maps. */
@@ -380,7 +387,7 @@
     var old = getPath(r, path);
     if (old === val || (old == null && val === '')) return false;
     if (r.status === 'submitted' && !String(reason || '').trim()) throw new Error('reason-required');
-    if (r.status === 'draft' && (!r.started || (/^(qual|quant)\./.test(path) && !hasReadings(r)))) { stamp(r, null, r.shiftHours); r.started = true; }
+    if (r.status === 'draft' && (!r.started || (/^(qual|quant)\./.test(path) && !answered(r)))) { stamp(r, null, r.shiftHours); r.started = true; }
     setPath(r, path, val);
     r.touched = r.touched || {};
     if (path.slice(0, 7) === 'header.') r.touched[path.slice(7)] = 1;
@@ -392,14 +399,16 @@
 
   /* Compact copy for the database: items as arrays, and of the audit only real changes
    * (first entry of a value is already the value itself). */
-  // page, no (balloon) and fig say where the item stands in the standard it was judged by (2026-12-20). A report saved
+  // page, no (balloon) and fig say where the item stands in the standard it was judged by (2026-12-20), place where it
+  // stands on the form (2026-12-24). A new key goes to the end, never in between. A report saved
   // before has 12 values per item: what is not there is not written, so its hash stays what it was.
-  var ITEM_KEYS = ['seq', 'group', 'name', 'unit', 'cls', 'method', 'kind', 'nominal', 'usl', 'lsl', 'decimals', 'flags', 'page', 'no', 'fig'];
+  var ITEM_KEYS = ['seq', 'group', 'name', 'unit', 'cls', 'method', 'kind', 'nominal', 'usl', 'lsl', 'decimals', 'flags', 'page', 'no', 'fig', 'place'];
   function packItems(items) { return items.map(function (it) { var a = ITEM_KEYS.map(function (k) { return it[k] === undefined || it[k] === '' && /^(page|no)$/.test(k) ? null : it[k]; }); while (a.length > 12 && a[a.length - 1] === null) a.pop(); return a; }); }
   function pack(r) {
     var o = JSON.parse(JSON.stringify(r));
     o.items = packItems(r.items);
-    o.audit = (r.audit || []).filter(function (a) { return a.rev > 0 || a.path === 'status' || (a.old !== '' && a.old != null) || (a.reason && a.reason.indexOf('bulk') !== 0); });
+    var kept = {};   // what follows a change that is kept is part of it: OK -> open -> NG
+    o.audit = (r.audit || []).filter(function (a) { return (kept[a.path] = kept[a.path] || a.rev > 0 || a.path === 'status' || (a.old !== '' && a.old != null) || !!(a.reason && a.reason.indexOf('bulk') !== 0)); });
     return o;
   }
   function unpack(o) {
@@ -422,7 +431,7 @@
 
   var api = { setItems: setItems, upgradeDraft: upgradeDraft, splitPatrol: splitPatrol, shown: shown, linked: linked, dropFilled: dropFilled, setPhoto: setPhoto, hasReadings: hasReadings, applyMhr: applyMhr, shiftOf: shiftOf, normShift: normShift, SHIFT_HOURS: SHIFT_HOURS, pack: pack, unpack: unpack,
               newReport: newReport, compute: compute, validate: validate, defectsByClass: defectsByClass,
-              itemResult: itemResult, canonical: canonical, change: change, getPath: getPath, today: today, localTime: localTime };
+              itemResult: itemResult, canonical: canonical, change: change, getPath: getPath, setPath: setPath, today: today, localTime: localTime };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.QcReport = api;
 })(typeof window !== 'undefined' ? window : this);
