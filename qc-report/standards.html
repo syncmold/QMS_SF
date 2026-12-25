@@ -21,7 +21,7 @@
   td button.link { border: 0; background: none; color: var(--pri); padding: 0; cursor: pointer; text-decoration: underline; text-align: left; }
   .badge { display: inline-block; padding: 1px 9px; border-radius: 10px; font-size: 12px; font-weight: 600; background: #eee; color: #666; white-space: nowrap; } .badge.on { background: var(--good); color: var(--good-t); }
   .btn { border: 1px solid var(--line); background: #fff; padding: 8px 14px; border-radius: 6px; cursor: pointer; } .btn.pri { background: var(--pri); color: #fff; border-color: var(--pri); } .btn:disabled { opacity: .5; cursor: not-allowed; }
-  .muted { color: var(--mute); font-size: 12px; } .notice { background: #fff7e0; border: 1px solid #e6c860; border-radius: 6px; padding: 8px 12px; margin: 10px 0 0; }
+  .muted { color: var(--mute); font-size: 12px; } .notice { background: #fff7e0; border: 1px solid #e6c860; border-radius: 6px; padding: 8px 12px; margin: 10px 0 0; } #err { margin: 0 0 10px; }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px 14px; } .fld { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--mute); } .fld > * { font-size: 14px; } .fld > span:first-child { font-size: 12px; }
   .fld input { border: 1px solid var(--input-b); background: var(--input); border-radius: 5px; padding: 6px 8px; min-height: 34px; color: var(--ink); }
   .auto { background: var(--auto); border: 1px solid var(--auto-b); border-radius: 5px; padding: 6px 8px; min-height: 34px; color: var(--ink); overflow-wrap: anywhere; }
@@ -37,7 +37,7 @@
   #impHints:not(:empty) { margin-bottom: 8px; } #impHints .notice { display: flex; gap: 12px; align-items: center; width: fit-content; max-width: 100%; } #impHints .hintx { border: 0; background: none; padding: 0 6px; font-size: 18px; line-height: 1; color: var(--mute); cursor: pointer; } #impHints .hintx:hover { color: var(--ink); } #impHints .link { border: 0; background: none; padding: 0; color: inherit; cursor: pointer; text-align: left; } #impHints .link:hover, #impHints .notice .link ~ .link { color: var(--pri); text-decoration: underline; }
   #imp .flash { outline: 2px solid #d9a520; outline-offset: 1px; }
   #imp .notice { background: #fff; border-color: var(--line); border-left: 3px solid #d9a520; padding: 5px 10px; margin: 6px 0 0; } body.embed #imp { min-height: 0; }
-  #imp .imphead { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; position: sticky; top: 0; background: #fff; padding: 8px 0; z-index: 2; } body.embed #imp .imphead { position: static; } body.embed #impSave, body.embed #impClose { display: none; }   /* the QMS page shows them at the bottom, see bar() */
+  #imp .imphead { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; position: sticky; top: 0; background: #fff; padding: 8px 0; z-index: 4; } body.embed #imp .imphead { position: static; } body.embed #impSave, body.embed #impClose { display: none; }   /* the QMS page shows them at the bottom, see bar() */
   #imp h2 { margin: 0; font-size: 18px; } #imp h3 { margin: 16px 0 8px; font-size: 15px; } #imp p { margin: 4px 0 8px; }
   .btn.sm { padding: 2px 8px; font-size: 12px; white-space: nowrap; }
   #imp h4 { margin: 16px 0 2px; font-size: 14px; }
@@ -65,24 +65,69 @@
   #imp .impItems td.nw { white-space: normal; } #imp .impItems td.nw label { display: flex; gap: 4px; align-items: flex-start; } #imp .impItems td.fig .btn { white-space: normal; padding: 2px 5px; } #imp .impItems .flag { margin-top: 3px; } #imp .impItems .under { display: none; margin-top: 3px; }
   @media (max-width: 1040px) { #imp .impItems .c-impApplies { width: 112px; } #imp .impItems .c-impGauge { width: 76px; } }
   @media (max-width: 1120px) { #imp .impItems .c-impSpec { display: none; } #imp .impItems .under { display: block; } }   /* a small screen: the text of the document goes under the item */
+  /* by report: the form itself. Blue: from the standard, to be checked; grey: printed on every form, nothing to set */
+  #impPlan { position: relative; } #impPlan .none b { font-size: 15px; }
+  #impPlan .wide { overflow-x: auto; margin: 6px 0 14px; } #impForm { table-layout: fixed; min-width: 760px; } #impForm td { border: 1px solid #9aa3af; padding: 3px 6px; height: 32px; font-size: 13.5px; line-height: 20px; color: #5b6472; overflow-wrap: break-word; }
+  #impForm .f-lab, #impForm .f-head { background: #eef0f3; } #impForm .f-bar { font-weight: 600; } #impForm .f-text { white-space: pre-line; }
+  #impForm .ent { display: flex; gap: 6px; align-items: center; } #impForm .ent > :first-child { flex: 1; min-width: 0; } #impForm .pm { flex: none; }
+  #impPlan .it { border: 0; background: none; padding: 0; font: inherit; color: #0a3fd6; font-weight: 600; text-align: left; overflow-wrap: anywhere; } #impPlan .it.need { background: #fff3cd; } #impForm .lim, #impForm .lim > span { display: inline-block; max-width: 100%; }   /* a value goes to the next line as a whole; one that is too long for that is parted at ~ or ± */
+  #impPlan button.it { cursor: pointer; } #impPlan button.it:hover { text-decoration: underline; }
+  #impForm .f-lab .it { display: block; color: var(--ink); font-weight: 400; font-size: 12px; line-height: 17px; } #impForm .f-lab .it + .it { margin-top: 5px; } #impForm .pm.all { width: auto; padding: 0 5px; margin-left: 6px; font-size: 12px; }
+  @media (max-width: 930px) { #impForm td { padding: 3px 4px; } #impForm .ent { gap: 4px; } #impForm .lim { font-size: 12px; } }   /* the QMS page in a window of 1100: a value still fits beside its － */
+  #impPlan .ppick { scroll-margin: 62px 0 12px; } body.embed #impPlan .ppick { scroll-margin: 12px 0 72px; }   /* the QMS page has a bar at the bottom */
+  #impPlan .hint { gap: 2px 14px; }
+  #imp .ppick.pop { position: absolute; z-index: 3; width: min(820px, 100%); background: #fff; border: 1px solid #5b6472; border-radius: 6px; box-shadow: 0 8px 28px rgba(15, 23, 42, .25); padding: 4px 12px 12px; }
+  /* below the form: field | its items | ＋. The lists share fixed tracks, so number, text and limits stand under each other */
+  #impView .btn[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); color: var(--ink); } #impView .btn { color: var(--mute); }
+  #impPlan .pf { display: grid; grid-template-columns: 190px minmax(0, 1fr) 40px; border: 1px solid var(--line); border-bottom: 0; } #impPlan .pf:last-child { border-bottom: 1px solid var(--line); }
+  #impPlan .ph { background: #eef0f3; padding: 9px 10px; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; overflow-wrap: anywhere; } #impPlan .ph .muted { font-size: 12px; }
+  #impPlan .pb { min-height: 38px; min-width: 0; } #impPlan .pf > .pm { justify-self: center; margin-top: 6px; }
+  #imp .pi { display: grid; grid-template-columns: 26px 64px minmax(0, 1fr) 150px 130px; gap: 0 8px; align-items: start; padding: 6px 8px; font-size: 13px; line-height: 20px; overflow-wrap: anywhere; } #impPlan .pb .pi + .pi { border-top: 1px solid var(--line); }
+  #imp .pi[hidden], #imp .pg[hidden] { display: none; } #imp .pl { font-variant-numeric: tabular-nums; } #imp .pw, #imp .pn { color: var(--mute); font-size: 12px; }
+  #imp .pm { width: 24px; height: 24px; line-height: 20px; padding: 0; border: 1px solid var(--input-b); border-radius: 4px; background: #fff; color: var(--ink); font-weight: 700; cursor: pointer; } #imp .pm.need { background: #fff3cd; border-color: #d9a520; } #imp .pm:hover, #imp .pm[aria-expanded="true"] { border-color: var(--ink); }
+  #impPlan .ppick { grid-column: 1 / -1; border-top: 1px solid var(--line); padding: 4px 10px 10px; } #imp .plist { max-height: 340px; overflow-y: auto; scrollbar-gutter: stable; border: 1px solid var(--line); border-radius: 4px; margin: 4px 0; } #imp .plist label { cursor: pointer; } #imp .plist label:hover { background: #f6f7f9; }
+  #imp .plist input { width: 16px; height: 16px; margin: 2px 0 0 4px; } #imp .pg { background: #eef0f3; font-weight: 600; font-size: 12px; padding: 4px 8px; } #imp .ppick input[type=search] { width: 260px; max-width: 100%; padding: 5px 8px; border: 1px solid var(--input-b); border-radius: 4px; }
+  @media (max-width: 1120px) { #impPlan .pf { grid-template-columns: 140px minmax(0, 1fr) 40px; } #imp .pi { grid-template-columns: 26px 56px minmax(0, 1fr) 120px 96px; } }
   .spec { color: var(--mute); font-size: 12px; } .flag { color: #a16207; font-size: 12px; }
+  /* one version, and changing it: the same white fields as the import screen, yellow only for what is still missing */
+  .vhead { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; } .vhead h2 { flex: 1 1 260px; margin: 0; } .btn.del { color: #b91c1c; }
+  body.embed #edSave, body.embed #edCancel { display: none; }   /* the QMS page shows them at the bottom, see bar() */
+  #detail.editing { --input: #fff; --input-b: #cbd2da; } #detail.editing .versions { display: none; }
+  #detail.editing .fld :is(input, select) { width: 100%; min-height: 34px; padding: 6px 8px; border: 1px solid var(--input-b); border-radius: 5px; background: var(--input); color: var(--ink); } #detail .three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; } #detail.editing .three select { padding: 6px 4px; font-size: 13px; }
+  #detail.editing #items { table-layout: fixed; min-width: 770px; } #detail.editing #items :is(th, td) { padding: 4px; } #detail.editing #items th { white-space: normal; }
+  /* fixed widths: at the narrowest window in use (1100, the page is 828 then) nothing scrolls sideways and no choice is cut */
+  #items col.n { width: 28px; } #items col.group { width: 78px; } #items col.cls { width: 60px; } #items col.lim { width: 68px; } #items col.unit { width: 44px; } #items col.tool { width: 78px; } #items col.fig { width: 58px; } #items col.act { width: 64px; }
+  @media (min-width: 1000px) { #items col.group { width: 104px; } #items col.lim { width: 78px; } #items col.unit { width: 54px; } #items col.tool { width: 110px; } }
+  @media (max-width: 930px) { #detail.editing .card { padding: 12px 6px; } #detail .three { gap: 2px; } #detail.editing .three select { padding: 6px 2px; } }
+  #detail.editing #items :is(input:not([type=checkbox]), select, textarea) { display: block; width: 100%; min-width: 0; padding: 5px; border: 1px solid var(--input-b); border-radius: 4px; background: var(--input); color: var(--ink); font: inherit; font-size: 13px; line-height: 1.4; }
+  #detail.editing #items input.num { padding: 5px 4px; } #detail.editing #items td .btn { padding: 2px 5px; white-space: normal; }
+  #detail.editing #items textarea { resize: none; overflow: hidden; field-sizing: content; min-height: 31px; } @supports not (field-sizing: content) { #detail.editing #items textarea { overflow: auto; resize: vertical; } }
+  #detail.editing #items select[data-k="cls"] { padding: 5px 1px; }
+  #detail.editing :is(#vMeta, #items) .need.need { background: #fff3cd; border-color: #d9a520; }   /* twice: stronger than the plain field above */
+  #items .at { display: flex; flex-wrap: wrap; gap: 2px 14px; align-items: center; margin-top: 3px; font-size: 12px; color: var(--mute); } #detail.editing #items .at select { width: 246px; max-width: 100%; padding: 2px 4px; font-size: 12px; }
+  #items .wo { border: 0; background: none; padding: 2px 0; color: var(--mute); font-size: 12px; cursor: pointer; text-align: left; } #items .wo:hover { text-decoration: underline; } #items .wo.set { color: #a16207; }
+  #items tr.sub td { padding: 6px 12px; } #items tr.sub label { display: inline-flex; gap: 4px; align-items: center; margin-right: 14px; white-space: nowrap; }
+  #items .pm { width: 26px; height: 26px; line-height: 22px; padding: 0; border: 1px solid #cbd2da; border-radius: 4px; background: #fff; color: var(--ink); font-weight: 700; cursor: pointer; } #items .pm + .pm { margin-left: 3px; } #items .pm:hover { border-color: var(--ink); }
 </style>
 </head>
 <body>
 <main>
+  <p class="notice" id="err" data-i18n="stdLoadFail" hidden></p>
   <section id="list">
     <div class="head"><h1 data-i18n="stdMgr"></h1><span class="grow"></span>
       <select id="langSel" aria-label="Language"></select>
       <input type="search" id="q"><select id="site" hidden></select><select id="proc"></select><select id="kind"></select>
       <button type="button" class="btn pri" id="btnStd" data-i18n="loadStd"></button></div>
     <p class="muted" data-i18n="stdRule" style="margin:4px 0"></p>
-    <p class="notice" id="err" data-i18n="stdLoadFail" hidden></p>
     <div class="card scroll"><table id="stds"></table></div>
   </section>
   <section id="detail" hidden>
     <div class="head"><button type="button" class="btn" id="btnBack" data-i18n="stdBack"></button><h1 id="dTitle"></h1></div>
-    <div class="card scroll"><h2 data-i18n="stdHistory"></h2><table id="vers"></table></div>
-    <div class="card"><h2 id="vTitle"></h2><div class="grid" id="vMeta"></div></div>
+    <div class="card scroll versions"><h2 data-i18n="stdHistory"></h2><table id="vers"></table></div>
+    <div class="card"><div class="vhead"><h2 id="vTitle"></h2>
+      <button type="button" class="btn" id="btnEdit" data-i18n="stdEdit" hidden></button><button type="button" class="btn del" id="btnDel" data-i18n="stdDel" hidden></button>
+      <button type="button" class="btn" id="edCancel" data-i18n="stdEdCancel" hidden></button><button type="button" class="btn pri" id="edSave" data-i18n="stdEdSave" hidden></button></div>
+      <p class="muted" id="edNote" style="margin:0 0 8px" hidden></p><div class="grid" id="vMeta"></div></div>
     <div class="card scroll"><table id="items"></table></div>
   </section>
 </main>
@@ -90,7 +135,9 @@
 
 <script src="vendor/xlsx.full.min.js"></script>
 <script src="lib/standard.js"></script>
+<script src="lib/z14.js"></script>
 <script src="lib/templates.js"></script>
+<script src="lib/form.js"></script>
 <script src="lib/i18n.js"></script>
 <script src="lib/sip.js"></script>
 <script src="lib/drawing.js"></script>
@@ -101,14 +148,14 @@
 <script src="lib/figure.js"></script>
 <script src="lib/stdimport.js"></script>
 <script>
-/* Inspection standards: what is in force per part number and report, every version, and the import.
+/* Inspection standards: what is in force per part number and report, every version, the import, changing and deleting a version.
  * Inside the QMS page (?embed=1) window.parent.QSTD_HOST supplies language, data and the frame; opened alone it uses this browser. */
 (function () {
   'use strict';
   var I = QcI18n, TPL = QcTemplates, SS = QcStdStore, HOST = null;
   try { if (/[?&]embed=1/.test(location.search) && window.parent !== window) HOST = window.parent.QSTD_HOST || null; } catch (e) {}
   var STORE = HOST || SS.local();
-  var state = { lang: HOST ? HOST.lang() : localStorage.getItem('qc.lang') || 'tw', lookups: { parts: {} }, rows: [], groups: [], open: null, ver: null };
+  var state = { lang: HOST ? HOST.lang() : localStorage.getItem('qc.lang') || 'tw', lookups: { parts: {} }, rows: [], groups: [], open: null, ver: null, edit: null };
   var $ = function (s) { return document.querySelector(s); };
   function t(k) { return I.t(k, state.lang); }
   function el(tag, attrs, kids) {
@@ -133,16 +180,26 @@
   function siteName(c) { return [c, sites().name(c)].filter(Boolean).join(' '); }
 
   /* ---------- data ---------- */
+  function who() { return HOST && HOST.user ? HOST.user() + '|' + (sites() || {}).own : ''; }
+  var reading = 0, newest = null;   // the readings of the list: one that was overtaken by a later one changes nothing, else an old list could take the place of what was just saved
   function load() {
-    return STORE.stdAll().then(function (rows) { state.rows = rows; $('#err').hidden = true; }, function (e) { console.error(e); $('#err').hidden = false; }).then(function () {
-      group();
-      if (state.open) {   // stay on the same part number and version
-        var o = state.open, v = state.ver, g = state.groups.filter(function (x) { return x.site === o.site && x.partno === o.partno && x.process === o.process; })[0] || null;
-        state.open = g;
-        if (g) return show(g.all.filter(function (x) { return x.id === v.id; })[0] || g.use[0]);
-      }
-      draw();
-    });
+    var me = who(), n = ++reading;   // somebody else signed in on this screen: nothing of the one before stays, not even a half typed change
+    if (state.who != null && state.who !== me) { state.open = state.ver = state.edit = null; state.rows = []; state.groups = []; draw(); }
+    state.who = me;
+    return newest = STORE.stdAll().then(function (rows) { return n === reading ? take(rows) : newest; }, function (e) { if (n !== reading) return newest; console.error(e); state.failed = true; return take(state.rows); });
+  }
+  /* The list as it is now. The open part number and version stay open; a version never changes, so its items need not be read again. */
+  function take(rows) {
+    var o = state.open, v = state.ver;
+    if (rows !== state.rows) { state.rows = rows; state.failed = false; }
+    group();
+    if (!o) { draw(); return Promise.resolve(); }
+    var g = state.groups.filter(function (x) { return x.site === o.site && x.partno === o.partno && x.process === o.process; })[0] || null, same = g && g.all.filter(function (x) { return x.id === v.id; })[0];
+    if (same && !same.items) same.items = v.items;
+    state.open = g;
+    if (state.edit) { state.open = g || o; if (same) state.ver = same; draw(); return Promise.resolve(); }   // what is being typed stays
+    if (g) return show(same || g.use[0]);
+    draw(); return Promise.resolve();
   }
   /* One line per plant, part number and report. */
   function group() {
@@ -169,9 +226,14 @@
     var S = $('#site'), sw = S.value, have = {}; state.groups.forEach(function (g) { have[g.site] = 1; }); have = Object.keys(have).sort();
     S.innerHTML = ''; S.hidden = !sites() || have.length < 2; S.setAttribute('aria-label', t('stdSite'));   // one plant: nothing to choose
     if (!S.hidden) [''].concat(have).forEach(function (c) { S.appendChild(el('option', { value: c, text: c ? siteName(c) : t('stdAllSite'), selected: c === sw })); });
+    $('#err').hidden = !state.failed || !!state.edit;   // it says to load the page again: not to somebody who is typing
     $('#list').hidden = !!state.open; $('#detail').hidden = !state.open;
     drawList(); if (state.open) drawDetail();
+    bar();
   }
+  function fill(k, v) { return t(k).replace(/\{(\w)\}/g, function (_, x) { return v[x]; }); }
+  /* Who may do what is the same rule as in the database (sql/QMS_SF_08_standards_edit.sql); there it is enforced. */
+  function may(what) { return !HOST || typeof HOST[what] === 'function' && HOST[what](state.open.site); }   // a QMS page opened before the last release does not know the question yet
   function heads(keys) { return el('tr', {}, keys.map(function (k) { return el('th', { text: k ? t(k) : '' }); })); }
   function drawList() {
     var q = $('#q').value.trim().toUpperCase(), p = $('#proc').value, kd = $('#kind').value, st = $('#site').value, plants = !!sites(), tb = $('#stds'); tb.innerHTML = '';
@@ -199,6 +261,8 @@
     if (x.items) return Promise.resolve();
     return STORE.stdItems([x.id]).then(function (full) { if (full[0]) { x.items = full[0].items; x.sampling = full[0].sampling; } if (state.ver === x) draw(); }, function (e) { console.error(e); toast(t('stdLoadFail')); });
   }
+  /* A sampling plan in words; the parts the document did not give are left out. */
+  function planText(s) { return [s.plan, s.level, s.MA == null ? '' : 'MA ' + s.MA, s.MI == null ? '' : 'MI ' + s.MI].filter(Boolean).join(' · '); }
   function drawDetail() {
     var g = state.open, x = state.ver, tb = $('#vers'); tb.innerHTML = '';
     $('#dTitle').textContent = (sites() ? siteName(g.site) + ' · ' : '') + g.partno + ' · ' + procName(g.process);
@@ -209,30 +273,213 @@
         el('td', { class: 'txt nw' }, [el('button', { type: 'button', class: 'link', 'aria-pressed': String(r === x), text: verText(r), onclick: function (e) { e.stopPropagation(); show(r); } })]),
         el('td', {}, [el('span', { class: 'badge' + (on ? ' on' : ''), text: t(on ? 'stdInForce' : 'stdOld') })]),
         el('td', { class: 'txt nw', text: source(r) }), el('td', { class: 'txt nw', text: r.doc_rev || '' }), el('td', { class: 'txt', text: r.doc_no || '' }), el('td', { class: 'txt', text: r.model || '' }),
-        el('td', { class: 'txt', text: r.source_file || r.source || '' }), el('td', { class: 'txt', text: r.created_by || '' }), el('td', { class: 'txt nw', text: when(r.created_at) })]));
+        el('td', { class: 'txt' }, [r.source_file || r.source || '', r.based_on ? el('div', { class: 'spec', text: fill('stdFrom', { v: 'V' + r.based_on }) }) : null]), el('td', { class: 'txt', text: r.created_by || '' }), el('td', { class: 'txt nw', text: when(r.created_at) })]));
     });
+    var E = state.edit; $('#detail').classList.toggle('editing', !!E); $('#edNote').hidden = $('#edCancel').hidden = $('#edSave').hidden = !E;
+    $('#btnEdit').hidden = !!E || !x.items || !may('canEditStd'); $('#btnDel').hidden = !!E || !may('canDeleteStd');
+    $('#btnEdit').disabled = $('#btnDel').disabled = $('#edSave').disabled = $('#edCancel').disabled = !!state.saving;
+    $('#vMeta').inert = $('#items').inert = !!state.saving;   // what is typed while it is being saved would be lost
+    if (E) x = E.from;
     $('#vTitle').textContent = (x.part_name || x.title || '') + '（' + [x.part_kind ? t('stdKind_' + x.part_kind) : '', source(x), x.doc_rev, verText(x)].filter(Boolean).join(' ') + '）';
-    var m = $('#vMeta'), s = x.sampling; m.innerHTML = '';
-    [['impCount', x.items ? String(x.items.length) : '…', 'num'], ['impDocNo', x.doc_no], ['impModel', x.model], ['sampling', s ? [s.plan, s.level, 'MA ' + s.MA, 'MI ' + s.MI].filter(Boolean).join(' · ') : t('impNotIn')]].forEach(function (f) {
+    if (E) return drawEdit();
+    var m = $('#vMeta'), s = x.sampling, lent = !s && SS.planOf(g.all); m.innerHTML = '';   // without a plan of its own a report takes the one of another version
+    [['impCount', x.items ? String(x.items.length) : '…', 'num'], ['impDocNo', x.doc_no], ['impModel', x.model], ['sampling', s ? planText(s) : lent ? fill('stdPlanFrom', { p: planText(lent.sampling), v: verText(lent) }) : t('impNotIn')]].forEach(function (f) {
       m.appendChild(el('div', { class: 'fld' }, [el('span', { text: t(f[0]) }), el('span', { class: 'auto ' + (f[2] || 'txt'), text: f[1] || '' })]));
     });
-    var it = $('#items'); it.innerHTML = ''; it.appendChild(heads(['', 'category', 'item', 'cls', 'lsl', 'usl', 'unit', 'tool', 'impFig']));
+    var it = $('#items'); it.innerHTML = ''; it.appendChild(heads(['', 'category', 'item', 'impPlace', 'cls', 'lsl', 'usl', 'unit', 'tool', 'impFig']));
+    var field = {}; TPL.places(g.process).forEach(function (f) { field[f.k] = I.pick(f.l, state.lang); });
     (x.items || []).forEach(function (i, n) {
-      function lim(v) { return i.kind !== 'quant' || v == null || v === '' ? '' : i.decimals != null ? Number(v).toFixed(i.decimals) : String(v); }
-      it.appendChild(el('tr', {}, [el('td', { class: 'num', text: String(n + 1) }), el('td', { class: 'txt', text: i.group }), el('td', { class: 'txt' }, [i.name, (i.noWo || []).length ? el('div', { class: 'flag', 'data-nowo': i.noWo.join(), text: i.noWo.map(function (k) { return t('woN_' + k); }).join('、') + ' ' + t('impWoNot') }) : null]), el('td', { class: 'txt', text: i.cls || '' }),
+      function lim(v) { return limText(i, v); }
+      it.appendChild(el('tr', {}, [el('td', { class: 'num', text: String(n + 1) }), el('td', { class: 'txt', text: i.group }), el('td', { class: 'txt' }, [i.name, (i.noWo || []).length ? el('div', { class: 'flag', 'data-nowo': i.noWo.join(), text: i.noWo.map(function (k) { return t('woN_' + k); }).join('、') + ' ' + t('impWoNot') }) : null]), el('td', { class: 'txt', 'data-place': TPL.placeOf(g.process, i), text: field[TPL.placeOf(g.process, i)] }), el('td', { class: 'txt', text: i.cls || '' }),
         el('td', { class: 'num', text: lim(i.lsl) }), el('td', { class: 'num', text: lim(i.usl) }), el('td', { class: 'txt', text: i.unit || '' }), el('td', { class: 'txt', text: i.method || '' }),
-        el('td', {}, i.fig ? [el('button', { type: 'button', class: 'btn sm', 'data-fig': n + 1, text: t('figView') + ((i.fig.at || []).length ? ' ◎' : ''), onclick: function () { QcFigure.show({ src: figOf(i.fig.h), at: i.fig.at, title: i.name, view: HOST ? HOST.view : null, close: t('impClose'), hint: t((i.fig.at || []).length ? 'figMarked' : 'figWhole'), fail: t('figFail') }); } })] : [])]));
+        el('td', {}, figBtn(i, n))]));
     });
   }
+  function limText(i, v) { return i.kind !== 'quant' || v == null || v === '' ? '' : i.decimals != null ? Number(v).toFixed(i.decimals) : String(v); }
+  function figBtn(i, n) { return i.fig ? [el('button', { type: 'button', class: 'btn sm', 'data-fig': n + 1, text: t('figView') + ((i.fig.at || []).length ? ' ◎' : ''), onclick: function () { QcFigure.show({ src: figOf(i.fig.h), at: i.fig.at, title: i.name, view: HOST ? HOST.view : null, close: t('impClose'), hint: t((i.fig.at || []).length ? 'figMarked' : 'figWhole'), fail: t('figFail') }); } })] : []; }
   var figOf = QcFigure.cached(function (h) { return STORE.figGet(h); });
-  function back() { state.open = state.ver = null; draw(); toTop(); }
+  function back() { if (!leave()) return; state.open = state.ver = null; draw(); toTop(); }
+
+  /* ---------- change a version ----------
+   * What is saved is a new version; the one it came from stays, so a report that says V2 still finds what V2 said. Part number,
+   * report, plant and source file cannot be changed: that would be another standard.
+   * A row: { it: the item it came from, or null; the fields as text; place: '' = where the rule puts it }. */
+  var ROW = ['group', 'name', 'cls', 'lsl', 'usl', 'unit', 'method', 'place'];
+  function rowOf(i) { return { it: i, group: i.group || '', name: i.name || '', cls: i.cls || '', lsl: limText(i, i.lsl), usl: limText(i, i.usl), unit: i.unit || '', method: i.method || '', place: i.place || '', noWo: (i.noWo || []).slice() }; }
+  function typed(E) { return JSON.stringify([E.meta, E.rows.map(function (r) { return [ROW.map(function (k) { return r[k]; }), r.noWo, r.it ? E.from.items.indexOf(r.it) : -1]; })]); }
+  function startEdit() {
+    if (state.saving) return;
+    var x = state.ver, plan = x.sampling || SS.samplingOf(state.open.all), s = plan || {};   // the plan a report uses now, also when it is lent by another version
+    state.edit = { from: x, plan: plan, top: state.open.all[0].ver, rows: x.items.map(rowOf), meta: { part_name: x.part_name || x.title || '', part_kind: x.part_kind || '', model: x.model || '', doc_no: x.doc_no || '', doc_rev: x.doc_rev || '', level: s.level || '', MA: s.MA == null ? '' : String(s.MA), MI: s.MI == null ? '' : String(s.MI) } };
+    state.edit.was = typed(state.edit); state.edit.wasPlan = picked(state.edit.meta); draw();
+    var h = $('.vhead').getBoundingClientRect().top; if (h < 0) $('.vhead').scrollIntoView();
+  }
+  function picked(M) { return [M.level, M.MA, M.MI].join('|'); }   // the sampling plan as chosen on the screen
+  function leave() { if (state.saving) return false; if (state.edit && typed(state.edit) !== state.edit.was && !confirm(t('stdEdLose'))) return false; state.edit = null; return true; }
+  function cancelEdit() { if (leave()) { draw(); load(); toTop(); } }   // load: somebody else may have saved or deleted in the meantime
+  function numOf(s) { s = String(s).trim(); return s === '' ? null : isFinite(s) ? Number(s) : NaN; }
+  function kindOf(r) { var w = r.it && rowOf(r.it); return w && w.lsl === r.lsl && w.usl === r.usl && w.unit === r.unit ? r.it.kind : (r.lsl + r.usl + r.unit).trim() ? 'quant' : 'qual'; }
+  /* What is wrong with a row, field by field. The same demands as at the import. */
+  function lacks(r) {
+    var out = {}, l = numOf(r.lsl), u = numOf(r.usl);
+    if (!r.name.trim()) out.name = 'stdNeedName';
+    if (!r.cls) out.cls = 'impNeedCls';
+    if (kindOf(r) === 'quant') {
+      if (l !== l) out.lsl = 'stdBadNum'; if (u !== u) out.usl = 'stdBadNum';
+      if (l == null && u == null) out.lsl = out.usl = 'impNeedLimit'; else if (l != null && u != null && u < l) out.lsl = out.usl = 'impBadLimit';
+    }
+    return out;
+  }
+  /* The balloon number in front of the name: the item's own while it is still there, else the one that was typed. */
+  function noOf(r) {
+    var o = r.it, s = r.name.trim();
+    if (o && (r.name === (o.name || '') || (o.no && s.indexOf(o.no + ' ') === 0))) return o.no || '';
+    return (/^([①-⑳㉑-㊿][A-Z]?)\s/.exec(s) || [])[1] || '';
+  }
+  /* The row as an item of the standard. Untouched: the item as it was, nothing in it is worked out again. */
+  function itemOf(r, n, proc) {
+    var o = r.it, was = o && rowOf(o), it = Object.assign({ no: '', page: '', spec: '', samp: '' }, o, { seq: n + 1, row: n + 1 });
+    if (was && ROW.every(function (k) { return was[k] === r[k]; }) && was.noWo.join() === r.noWo.join()) return Object.assign({}, o, { seq: n + 1, row: n + 1 });
+    ['group', 'name', 'unit', 'method'].forEach(function (k) { it[k] = r[k].trim(); }); it.cls = r.cls; it.kind = kindOf(r);
+    var moved = !was || was.lsl !== r.lsl || was.usl !== r.usl;   // other limits
+    if (it.kind === 'quant') {
+      if (moved) {
+        ['lsl', 'usl'].forEach(function (k) { it[k] = was && was[k] === r[k] && o[k] != null ? o[k] : numOf(r[k]); });   // the one that was not touched keeps all its decimals
+        var c = it.nominal; if (c != null && ((it.lsl != null && c < it.lsl) || (it.usl != null && c > it.usl))) c = null;   // a middle value outside the new limits is wrong
+        it.nominal = c == null ? null : c;
+        it.decimals = Math.max(2, Math.min(4, Math.max.apply(null, [r.lsl, r.usl, c == null ? '' : c].map(function (v) { return (String(v).trim().split('.')[1] || '').length; }))));
+      }
+    } else ['lsl', 'usl', 'nominal', 'decimals'].forEach(function (k) { delete it[k]; });
+    it.no = noOf(r);
+    it.form = QcStandard.formType(it.group, it.name, it.unit, it.kind);
+    it.flags = (it.flags || []).filter(function (f) { return f !== 'no-method' && f !== 'no-class' && !(moved && /^(nominal-zero|one-sided-upper|swapped|usl-equals-lsl)$/.test(f)); }).concat(it.method ? [] : ['no-method']);
+    if (r.noWo.length) it.noWo = r.noWo.slice(); else delete it.noWo;
+    delete it.place; if (r.place && r.place !== TPL.autoPlace(proc, it) && placesFor(proc, it.kind).some(function (f) { return f.k === r.place; })) it.place = r.place;
+    return it;
+  }
+  function placesFor(proc, kind) { return TPL.places(proc).filter(function (f) { return !f.kind || f.kind === kind; }); }
+
+  function drawEdit() {
+    var E = state.edit, g = state.open, proc = g.process, M = E.meta;
+    $('#edNote').textContent = fill('stdEdNote', { v: verText(E.from) });
+    function opt(v, text, now) { return el('option', { value: v, text: text, selected: v === now }); }
+    function put(o, k, tag, attrs, kids) {   // a field that writes into the state as it is typed
+      var e = el(tag, Object.assign({ 'data-k': k }, attrs), kids); if (tag !== 'select') e.value = o[k];
+      e.addEventListener(tag === 'select' ? 'change' : 'input', function () { o[k] = e.value; }); return e;
+    }
+    var m = $('#vMeta'); m.innerHTML = '';
+    function field(label, input) { m.appendChild(el('label', { class: 'fld' }, [el('span', { text: t(label) }), input])); }
+    field('stdName', put(M, 'part_name', 'input', { type: 'text' }));
+    field('stdKind', put(M, 'part_kind', 'select', {}, [opt('', '—', M.part_kind)].concat(['FG', 'SFG', 'RM'].map(function (x) { return opt(x, t('stdKind_' + x), M.part_kind); }))));
+    field('impModel', put(M, 'model', 'input', { type: 'text' })); field('impDocNo', put(M, 'doc_no', 'input', { type: 'text' }));
+    var rev = put(M, 'doc_rev', 'input', { type: 'text', oninput: function () { rev.classList.toggle('need', !rev.value.trim()); } }); rev.classList.toggle('need', !M.doc_rev.trim()); field('impRev', rev);
+    // an empty choice only where the document said nothing: once set it cannot be taken back, the older version would answer instead (samplingOf)
+    function pick(k, list, pre) { var had = (E.plan || {})[k], empty = had == null || had === ''; if (M[k] && list.indexOf(M[k]) < 0) list = [M[k]].concat(list);
+      return put(M, k, 'select', { 'aria-label': t('sampling') + ' ' + pre }, (empty ? [opt('', pre + ' —', M[k])] : []).concat(list.map(function (v) { return opt(v, (pre + ' ' + v).trim(), M[k]); }))); }
+    var aql = QcZ14.AQLS.map(String);
+    var three = [pick('level', QcZ14.LEVELS, ''), pick('MA', aql, 'MA'), pick('MI', aql, 'MI')], noLevel = function () { three[0].classList.toggle('need', needLevel(E)); };
+    three.forEach(function (e) { e.addEventListener('change', noLevel); }); noLevel();
+    m.appendChild(el('div', { class: 'fld' }, [el('span', { text: t('sampling') }), el('div', { class: 'three' }, three)]));
+
+    var it = $('#items'); it.innerHTML = '';
+    it.appendChild(el('colgroup', {}, ['n', 'group', '', 'cls', 'lim', 'lim', 'unit', 'tool', 'fig', 'act'].map(function (c) { return el('col', { class: c }); })));
+    it.appendChild(heads(['', 'category', 'item', 'cls', 'lsl', 'usl', 'unit', 'tool', 'impFig', ''])); it.querySelectorAll('th')[2].textContent = t('item') + '／' + t('impPlace');
+    E.rows.forEach(function (r, n) {
+      function area(k, label) { return put(r, k, 'textarea', { rows: 1, 'aria-label': t(label), onkeydown: function (e) { if (e.key === 'Enter') e.preventDefault(); } }); }
+      function inp(k, label, cls) { return put(r, k, 'input', { type: 'text', class: cls, 'aria-label': t(label), inputmode: cls === 'num' ? 'decimal' : null }); }
+      var F = { group: area('group', 'category'), name: area('name', 'item'), cls: put(r, 'cls', 'select', { 'aria-label': t('cls') }, ['', 'CR', 'MA', 'MI'].map(function (c) { return opt(c, c, r.cls); })),
+        lsl: inp('lsl', 'lsl', 'num'), usl: inp('usl', 'usl', 'num'), unit: inp('unit', 'unit', 'txt'), method: area('method', 'tool'), place: el('select', { 'data-k': 'place', 'aria-label': t('impPlace'), onchange: function () { r.place = F.place.value; sync(); } }) };
+      function sync() {   // what follows from the other fields; the row itself is not drawn again, the cursor stays
+        var bad = lacks(r); Object.keys(F).forEach(function (k) { F[k].classList.toggle('need', !!bad[k]); });
+        var kind = kindOf(r), list = placesFor(proc, kind), auto = TPL.autoPlace(proc, { kind: kind, group: r.group, name: r.name.trim(), no: noOf(r), unit: r.unit }), nameOf = {};
+        list.forEach(function (f) { nameOf[f.k] = I.pick(f.l, state.lang); });   // a field that does not fit this kind is not offered, but kept: half way through typing a number the kind may change and change back
+        F.place.innerHTML = ''; F.place.appendChild(opt('', (nameOf[auto] || '') + t('stdAuto'), r.place)); list.forEach(function (f) { if (f.k !== auto || f.k === r.place) F.place.appendChild(opt(f.k, nameOf[f.k], r.place)); });
+        F.place.title = F.place.selectedOptions[0].text;
+      }
+      Object.keys(F).forEach(function (k) { if (k !== 'place') F[k].addEventListener(F[k].tagName === 'SELECT' ? 'change' : 'input', sync); }); sync();
+      function step(k, fn) { return el('button', { type: 'button', class: 'pm', 'data-act': k, title: t(k), 'aria-label': t(k), text: k === 'stdAddRow' ? '＋' : '－', onclick: fn }); }
+      it.appendChild(el('tr', { 'data-row': n }, [el('td', { class: 'num', text: String(n + 1) }), el('td', {}, [F.group]),
+        el('td', {}, [F.name, el('div', { class: 'at' }, [F.place, el('button', { type: 'button', class: 'wo' + (r.noWo.length ? ' set' : ''), 'aria-expanded': String(E.wo === r), title: t('impWoPick'), text: r.noWo.length ? r.noWo.map(function (k) { return t('woN_' + k); }).join('、') + ' ' + t('impWoNot') : t('impWoAll'), onclick: function () { E.wo = E.wo === r ? null : r; draw(); focusRow(n, '.wo'); } })])]),
+        el('td', {}, [F.cls]), el('td', {}, [F.lsl]), el('td', {}, [F.usl]), el('td', {}, [F.unit]), el('td', {}, [F.method]), el('td', {}, r.it ? figBtn(r.it, n) : []),
+        el('td', { class: 'nw' }, [step('stdAddRow', function () { E.rows.splice(n + 1, 0, { it: null, group: r.group, name: '', cls: r.cls, lsl: '', usl: '', unit: '', method: '', place: '', noWo: r.noWo.slice() }); draw(); focusRow(n + 1, '[data-k="name"]'); }),
+          E.rows.length > 1 ? step('stdDelRow', function () { E.rows.splice(n, 1); draw(); focusRow(Math.min(n, E.rows.length - 1), '[data-act="stdDelRow"]'); }) : null])]));
+      if (E.wo === r) it.appendChild(el('tr', { class: 'sub' }, [el('td', { colspan: 10 }, [el('span', { class: 'muted', text: t('impWoPick') + '　' })].concat(SS.NATURES.map(function (k) {
+        return el('label', {}, [el('input', { type: 'checkbox', 'data-nature': k, checked: r.noWo.indexOf(k) >= 0, onchange: function (e) { r.noWo = SS.NATURES.filter(function (x) { return x === k ? e.target.checked : r.noWo.indexOf(x) >= 0; }); draw(); focusRow(n, '', '[data-nature="' + k + '"]'); } }), t('woN_' + k)]);
+      })))]));
+    });
+  }
+  function focusRow(n, css, sub) { var tr = document.querySelector('#items tr[data-row="' + n + '"]'), e = sub ? tr.nextSibling.querySelector(sub) : tr && tr.querySelector(css); if (e) e.focus({ preventScroll: !sub && css !== '[data-k="name"]' }); }
+
+  function busy(on) { state.saving = on; draw(); }   // on until the list has been read again: until then nothing can be saved, changed or deleted a second time
+  function needLevel(E) { var M = E.meta; return !E.plan && !M.level && !!(M.MA || M.MI); }   // half a plan would switch off the one a later SIP brings
+  function saveEdit() {
+    if (state.saving || !state.edit) return;
+    if (who() !== state.who) return load();   // not under the name of the next one who signed in
+    var E = state.edit, g = state.open, x = E.from, M = E.meta, miss = {}, s = x.sampling;
+    if (typed(E) === E.was) return toast(t('stdEdSame'));
+    E.rows.forEach(function (r) { var bad = lacks(r), seen = {}; Object.keys(bad).forEach(function (k) { if (!seen[bad[k]]) miss[bad[k]] = (miss[bad[k]] || 0) + 1; seen[bad[k]] = 1; }); });
+    var why = (M.doc_rev.trim() ? [] : [t('impNeedRev')]).concat(needLevel(E) ? [t('level')] : []).concat(Object.keys(miss).map(function (k) { return fill(k, { n: miss[k] }); }));
+    if (why.length) { var first = $('#detail .need'); if (first) { first.scrollIntoView({ block: 'center' }); first.focus({ preventScroll: true }); } return toast(t('stdEdTodo') + '：' + why.join('、')); }
+    // not touched: a plan lent by another version is not copied
+    if (picked(M) !== E.wasPlan) { s = Object.assign({ plan: '' }, E.plan, { level: M.level }); ['MA', 'MI'].forEach(function (k) { s[k] = M[k] === '' ? null : Number(M[k]); }); }
+    var row = { partno: g.partno, process: g.process, source_type: x.source_type, source_file: x.source_file || '', doc_no: M.doc_no.trim(), doc_rev: M.doc_rev.trim(), model: M.model.trim(), part_name: M.part_name.trim(), part_kind: M.part_kind, sampling: s || null, based_on: x.ver,
+      items: E.rows.map(function (r, n) { return itemOf(r, n, g.process); }) };
+    if (g.site) row.site_code = g.site;
+    busy(true);
+    // somebody else may have saved, or deleted this version, while this one was being typed
+    STORE.stdAll().then(function (rows) {
+      var now = rows.filter(function (r) { return (r.site_code || '') === g.site && r.partno === g.partno && r.process === g.process; }), late = now.filter(function (r) { return r.ver > E.top; }).sort(function (a, b) { return a.ver - b.ver; });
+      if (late.length && !confirm(fill('stdEdNewer', { v: verText(late[late.length - 1]) }))) return null;
+      if (!now.some(function (r) { return r.id === x.id; }) && !confirm(fill('stdEdGone', { v: verText(x) }))) return null;
+      late.forEach(function (r) { if (r.based_on === row.based_on) row.based_on = r.ver; });   // theirs came from the same version: this one replaces it, also when one of the two changed the model
+      return STORE.saveStandards([row]);
+    }).then(function (saved) {
+      if (!saved) return busy(false);
+      state.edit = null; state.ver = saved[0]; state.rows = state.rows.concat(saved); bar(); toast(fill('stdEdSaved', { v: verText(saved[0]) }));   // in the rows at once: right also when reading the list again fails
+      if (HOST) HOST.stdSaved();
+      return load().then(function () { busy(false); toTop(); });
+    }).catch(function (e) { console.error(e); busy(false); toast((e && e.userMessage) || t('stdEdFail')); });
+  }
+
+  /* ---------- delete a version ---------- */
+  function names(list) { return list.map(verText).join('、'); }
+  /* What the user is asked. Worked out as the database does it: what was made from this version is then made from the one before. */
+  function delText() {
+    var g = state.open, x = state.ver, rest = g.all.filter(function (r) { return r.id !== x.id; }).map(function (r) { return r.based_on === x.ver ? Object.assign({}, r, { based_on: x.based_on }) : r; }), then = SS.candidates(rest);
+    // the version may have lent its sampling plan to the one in use
+    var lent = SS.planOf(g.all), next = SS.planOf(rest), plan = then.some(function (r) { return !r.sampling; }) && lent && lent.id === x.id && (!next || planText(next.sampling) !== planText(lent.sampling));
+    return fill('stdDelAsk', { n: $('#dTitle').textContent, v: verText(x) }) + '\n' + (!then.length ? t('stdDelLast') : fill(names(then) === names(g.use) ? 'stdDelKeep' : 'stdDelNext', { v: names(then) }))
+      + (plan ? '\n' + fill('stdDelPlan', { v: verText(x), p: planText(lent.sampling), n: next ? planText(next.sampling) + ' (' + verText(next) + ')' : t('stdPlanUsual') }) : '');
+  }
+  function deleteVer() {
+    if (state.saving) return;
+    if (who() !== state.who) return load();
+    var x = state.ver, id = x.id, v = verText(x);
+    function gone() { return !state.rows.some(function (r) { return r.id === id; }); }
+    busy(true);
+    // first the list as it is now: somebody else may have saved or deleted, and the question says what is used afterwards
+    STORE.stdAll().then(function (rows) {
+      return take(rows).then(function () {
+        if (gone()) return toast(fill('stdDelGone', { v: v }));
+        if (!confirm(delText())) return;
+        return STORE.deleteStandard(id).then(function () {
+          state.rows = state.rows.filter(function (r) { return r.id !== id; }); QcStdImport.forget(x); toast(fill('stdDeleted', { v: v }));   // out of the rows at once: right also when reading the list again fails
+          if (HOST) HOST.stdSaved();
+          return load();
+        }, function (e) {
+          console.error(e);
+          return load().then(function () { toast(gone() ? fill('stdDelGone', { v: v }) : (e && e.userMessage) || t('stdDelFail')); });
+        });
+      });
+    }).catch(function (e) { console.error(e); toast(t('stdDelFail')); }).then(function () { busy(false); });
+  }
 
   /* ---------- import ---------- */
   function openImport() {
     var go = function (list) {
       var P = state.lookups.parts, parts = Object.keys(P).map(function (k) { return { no: k, desc: P[k].desc, custPn: P[k].custPn }; });
       (list || []).forEach(function (x) { if (!parts.some(function (p) { return p.no.toUpperCase() === String(x.no).toUpperCase(); })) parts.push(x); });
-      QcStdImport.open({ onDraw: bar, onToggle: function () { bar(); toTop(); }, t: t, el: el, toast: toast, parts: function () { return parts; }, procName: procName,
+      QcStdImport.open({ onDraw: bar, onToggle: function () { bar(); toTop(); }, t: t, el: el, toast: toast, parts: function () { return parts; }, procName: procName, pick: function (l) { return I.pick(l, state.lang); },
         source: STORE.sourceOf, sites: STORE.stdSites,
         process: function () { return $('#proc').value; },   // the report chosen in the list, if any
         save: STORE.saveStandards, saveFigs: STORE.figSave, view: HOST ? HOST.view : null,
@@ -240,10 +487,10 @@
     };
     return STORE.parts().then(go, function () { go([]); });
   }
-  /* While importing, the QMS page shows save and close at the bottom of the window. */
+  /* While importing or changing a version, the QMS page shows save and close at the bottom of the window. */
   function bar() {
     if (!HOST) return;
-    var btns = document.body.classList.contains('importing') ? document.querySelectorAll('#impSave, #impClose') : [];
+    var btns = document.body.classList.contains('importing') ? document.querySelectorAll('#impSave, #impClose') : state.edit ? document.querySelectorAll('#edSave, #edCancel') : [];
     HOST.bar({ progress: null, buttons: Array.prototype.map.call(btns, function (b) { return { text: b.textContent, hidden: b.hidden, disabled: b.disabled, pri: b.classList.contains('pri'), id: b.id, click: function () { b.click(); } }; }) });
   }
 
@@ -256,6 +503,7 @@
     var ls = $('#langSel'); I.LANGS.forEach(function (l) { ls.appendChild(el('option', { value: l.k, text: l.name, selected: l.k === state.lang })); });
     ls.onchange = function () { localStorage.setItem('qc.lang', ls.value); setLang(ls.value); };
     $('#q').oninput = drawList; $('#proc').onchange = drawList; $('#site').onchange = drawList; $('#kind').onchange = drawList; $('#btnBack').onclick = back; $('#btnStd').onclick = openImport;
+    $('#btnEdit').onclick = startEdit; $('#edCancel').onclick = cancelEdit; $('#edSave').onclick = saveEdit; $('#btnDel').onclick = deleteVer;
     if (HOST) {
       document.body.classList.add('embed');
       new ResizeObserver(function () { HOST.height(Math.ceil(document.body.getBoundingClientRect().height)); }).observe(document.body);

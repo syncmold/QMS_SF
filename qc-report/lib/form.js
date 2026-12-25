@@ -9,6 +9,8 @@
  *      'spec'  an inspection item: number / name and tolerance     'name' its name alone
  *      'read'  reading `i` of an item      'judge' its result      'qual' result of a 定性 item
  *      'off'   nothing to fill in here
+ *   add: (heading of a table, or a row printed for one kind of item) the place the items below it have, see templates.js;
+ *        the import screen puts its ＋ there
  *   ord: the order Enter walks through the readings, down one column and then the next
  *   plain: no border (the line below the frame). exportOnly: not on the entry page.
  * What the paper forms do not have is in `extra` (templates.js), never in here.
@@ -16,14 +18,12 @@
 (function (root) {
   'use strict';
   var TPL = root.QcTemplates || require('./templates.js');
-  var L = TPL.L, COLS = 48;
+  var L = TPL.L, AREA = TPL.AREA, COLS = 48;
 
   var W = {
     po: L('採購單號明細', '采购单号明细', 'Chi tiết số PO', 'รายละเอียดใบสั่งซื้อ'), aql: L('AQL', 'AQL', 'AQL', 'AQL'),
     ng: L('不良數', '不良数', 'Số lỗi', 'จำนวนเสีย'), std: L('標準值', '标准值', 'Giá trị chuẩn', 'ค่ามาตรฐาน'), meas: L('量測值', '量测值', 'Giá trị đo', 'ค่าที่วัด'),
-    angle: L('角度', '角度', 'Góc', 'มุม'), screw: L('螺孔', '螺孔', 'Lỗ ren', 'รูเกลียว'), hard: L('硬度', '硬度', 'Độ cứng', 'ความแข็ง'), strong: L('強度', '强度', 'Độ bền', 'ความแข็งแรง'),
     content: L('● 檢查內容', '● 检查内容', '● Nội dung kiểm tra', '● รายการตรวจ'), what: L('檢查項目', '检查项目', 'Hạng mục', 'รายการ'), score: L('評分', '评分', 'Điểm', 'คะแนน'),
-    dims: L('四、重要尺度的度量', '四、重要尺度的度量', 'IV. Đo kích thước quan trọng', '4) วัดขนาดสำคัญ'), torque: L('五、扭力檢測記錄', '五、扭力检测记录', 'V. Ghi lực siết', '5) บันทึกแรงบิด'),
     draw: L('圖面尺寸 mm', '图面尺寸 mm', 'Kích thước bản vẽ mm', 'ขนาดตามแบบ mm'), real: L('實測值 mm', '实测值 mm', 'Giá trị đo mm', 'ค่าที่วัด mm'),
     spTorque: L('規格扭力', '规格扭力', 'Lực tiêu chuẩn', 'แรงบิดมาตรฐาน'), rcTorque: L('量測記錄', '量测记录', 'Ghi kết quả đo', 'บันทึกค่าที่วัด'), judge: L('判定', '判定', 'Đánh giá', 'ผลตัดสิน'),
     item: L('檢驗項目', '检验项目', 'Hạng mục kiểm tra', 'รายการตรวจ'), drawSpec: L('圖面尺寸／規格扭力／角度', '图面尺寸／规格扭力／角度', 'Kích thước / lực / góc chuẩn', 'ขนาด / แรงบิด / มุมมาตรฐาน'),
@@ -31,7 +31,7 @@
     final: L('綜合判定結果', '综合判定结果', 'Đánh giá tổng hợp', 'ผลตัดสินรวม'),
     lvl: L('檢驗水準', '检验水准', 'Mức AQL', 'ระดับ AQL'),
     ma: L('主要缺點', '主要缺点', 'Lỗi chính', 'ข้อบกพร่องหลัก'), mi: L('次要缺點', '次要缺点', 'Lỗi phụ', 'ข้อบกพร่องรอง'), ac: L('AC', 'AC', 'AC', 'AC'), re: L('RE', 'RE', 'RE', 'RE'),
-    size: L('尺寸檢驗', '尺寸检验', 'Kiểm kích thước', 'ตรวจขนาด'), msize: L('量測尺寸', '量测尺寸', 'Kích thước đo', 'ขนาดที่วัด'), func: L('功能檢驗', '功能检验', 'Kiểm chức năng', 'ตรวจการทำงาน'),
+    msize: L('量測尺寸', '量测尺寸', 'Kích thước đo', 'ขนาดที่วัด'),
     spec: L('規格', '规格', 'Quy cách', 'ข้อกำหนด'), act: L('實測值', '实测值', 'Giá trị đo', 'ค่าที่วัด'), other: L('其他檢驗', '其他检验', 'Kiểm tra khác', 'การตรวจอื่นๆ')
   };
   function plus(a, b, s) { return L(a.tw + s + b.tw, a.cn + s + b.cn, a.vi + s + b.vi, a.th + s + b.th); }
@@ -44,14 +44,11 @@
   function flat(a) { return [].concat.apply([], a); }
   function title(l) { return [text(l, COLS, 1, { bar: true })]; }
 
-  /* Items of the part's standard that stand in the form itself; the others are listed below it. */
-  function linkedItems(r, row) {
-    return r.items.filter(function (it) { return it.kind === 'qual' && row.m && row.m.test(TPL.plainName(it)); });
-  }
-  function holds(r, it) {
-    if (it.kind === 'quant' || r.process === 'FAI') return true;
-    return TPL.T[r.process].blocks.some(function (b) { return Array.isArray(b.rows) && b.rows.some(function (row) { return row.m && row.m.test(TPL.plainName(it)); }); });
-  }
+  /* Items of the part's standard that a printed check answers for ('appear.a2'); the ones the form has no box for are listed below it.
+   * Which item stands where is decided in one place: templates.js, placed(). */
+  function linkedItems(r, ref) { return at(r, ref).filter(function (it) { return it.kind === 'qual'; }); }
+  function holds(r, it) { return TPL.placed(r.process, it) !== 'more'; }
+  function at(r, k) { return r.items.filter(function (it) { return TPL.placed(r.process, it) === k; }); }
 
   /* On paper the measured items named only by the drawing's balloon number (1. 2. 12.) run 1, 2, 3 …;
    * the standard file lists them in another order. Those take the places such items hold, in number order;
@@ -70,19 +67,22 @@
     function F(ref, lw, vw, h, o) { return [labOf(ref, lw, h, o), val(ref, vw, h, o)]; }
     function row() { out.push(flat([].slice.call(arguments))); }
     var tables = 0, quant = byBubble(r.items.filter(function (it) { return it.kind === 'quant'; }));
+    // a report from before 2026-12-24 can hold more readings of an item than its table has columns now: 功能檢驗 has room for all of them
+    function wide(it) { return (p === 'FQC' || p === 'OQC') && readingsOf(it) > TPL.readings(p, it); }
+    function area(k) { return quant.filter(function (it) { return (wide(it) ? 'func' : TPL.placed(p, it)) === k; }); }
 
     /* Two measurement columns side by side, filled downwards like on paper.
      * g: { items, spec, n, w, judge } = widths of the spec and of each of the n readings */
     function side(g, i, ord) {
-      var it = g.items[i], c = [], k, label = it && it.slot ? it.slot : null;
+      var it = g.items[i], c = [], k, label = it && it.slot ? it.slot : null, own = it && it.add ? { add: it.add } : null;
       if (it && it.it) it = it.it; else if (label) it = null;
-      c.push(it ? { t: 'spec', it: it, slot: label, w: g.spec, h: 1 } : label ? lab(label, g.spec) : off(g.spec));
+      c.push(it ? more({ t: 'spec', it: it, slot: label, w: g.spec, h: 1 }, own) : label ? lab(label, g.spec, 1, own) : off(g.spec));
       for (k = 0; k < g.n; k++) c.push(it && k < readingsOf(it) ? { t: 'read', it: it, i: k, w: g.w, h: 1, ord: ord + i * 10 + k } : off(g.w, 1, { dash: !!it }));
       if (g.judge) c.push(it ? { t: 'judge', it: it, w: g.judge, h: 1 } : off(g.judge));
       return c;
     }
     function readingsOf(it) { return ((r.quant[it.seq] || {}).values || []).length; }
-    function heads(g, a, b) { return [head(a, g.spec, 2), head(b, g.w * g.n)].concat(g.judge ? [head(W.judge, g.judge, 2)] : []); }
+    function heads(g, a, b) { return [more(head(a, g.spec, 2), g.add ? { add: g.add } : null), head(b, g.w * g.n)].concat(g.judge ? [head(W.judge, g.judge, 2)] : []); }
     function nums(g) { var c = []; for (var k = 1; k <= g.n; k++) c.push({ t: 'head', num: k, w: g.w, h: 1 }); return c; }
     function table(left, right, a, b, name, least) {
       var n = Math.max(left.items.length, right.items.length, least || 0);
@@ -92,7 +92,7 @@
       tables++;
     }
     function halves(list) { var k = Math.ceil(list.length / 2); return [list.slice(0, k), list.slice(k)]; }
-    function pair(list, g) { var h = halves(list); return [more({ items: h[0] }, g), more({ items: h[1] }, g)]; }
+    function pair(k, g) { var h = halves(area(k)); return [more({ items: h[0], add: k }, g), more({ items: h[1] }, g)]; }
     function checks(refs, lw, vw) { return flat(refs.map(function (x) { return F(x, lw, vw); })); }
 
     if (p === 'IQC') {
@@ -113,15 +113,10 @@
           i % 2 ? val(ref, 6) : [labOf(ref, 6, 2, { l: plus(TPL.cell(p, ref).l, TPL.cell(p, ref + 'Ref').l, ' ') }), val(ref + 'Ref', 6)]);
       });
       // 角度, 螺孔, 硬度 and 強度 have a printed row of their own
-      var slots = { angle: [], screw: [], hard: [], strong: [] }, dims = [];
-      quant.forEach(function (it) {
-        var s = it.group + ' ' + it.name, k = /[螺牙]/.test(s) ? 'screw' : it.unit === '°' || /角度/.test(s) ? 'angle' : /硬度/.test(s) ? 'hard' : /[強强]度/.test(s) ? 'strong' : null;
-        (k ? slots[k] : dims).push(it);
-      });
       var fill = function (list, n) { list = list.slice(); while (list.length < n) list.push(null); return list; };
-      var slot = function (k) { return slots[k].length ? slots[k].map(function (it) { return { slot: W[k], it: it }; }) : [{ slot: W[k] }]; };
-      var h = halves(dims), n = Math.max(h[0].length, 1), g = { spec: 12, n: 3, w: 4 };
-      table(more({ items: fill(h[0], n).concat(slot('angle'), slot('screw')) }, g), more({ items: fill(h[1], n).concat(slot('hard'), slot('strong')) }, g), W.std, W.meas);
+      var slot = function (k) { var list = area(k); return list.length ? list.map(function (it, j) { return { slot: AREA[k], it: it, add: j ? null : k }; }) : [{ slot: AREA[k], add: k }]; };
+      var h = halves(area('std')), n = Math.max(h[0].length, 1), g = { spec: 12, n: 3, w: 4 };
+      table(more({ add: 'std', items: fill(h[0], n).concat(slot('angle'), slot('screw')) }, g), more({ items: fill(h[1], n).concat(slot('hard'), slot('strong')) }, g), W.std, W.meas);
       row(lab(TPL.blockOf(p, 'remark').l, 4, 4), F('remark.trace', 6, 7), F('remark.traceDesc', 6, 25));
       row(F('remark.ecn', 6, 7), F('remark.stock', 6, 25));
       row(F('remark.lotAbn', 6, 7), F('remark.lotAbnDesc', 6, 15), F('remark.ngRate', 5, 5));
@@ -144,10 +139,9 @@
       row(title(TPL.blockOf(p, 'appear').l));
       row(checks(['appear.a1', 'appear.a2', 'appear.a3', 'appear.a4'], 4, 6), F('appear.a5', 3, 5));
       row(checks(['appear.a6', 'appear.a7', 'appear.a8', 'appear.a9'], 4, 6), off(8));
-      var force = function (it) { return /^(kgf|n$|n[·.\-]?|g$)/i.test(it.unit || ''); }, m = { spec: 9, n: 3, w: 4, judge: 3 };
-      var a = pair(quant.filter(function (it) { return !force(it); }), m), b = pair(quant.filter(force), m);
-      row(title(W.dims)); table(a[0], a[1], W.draw, W.real, null, 2);
-      row(title(W.torque)); table(b[0], b[1], W.spTorque, W.rcTorque, null, 2);
+      var m = { spec: 9, n: 3, w: 4, judge: 3 }, a = pair('dims', m), b = pair('torque', m);
+      row(title(AREA.dims)); table(a[0], a[1], W.draw, W.real, null, 2);
+      row(title(AREA.torque)); table(b[0], b[1], W.spTorque, W.rcTorque, null, 2);
       row(lab(TPL.blockOf(p, 'extra').l, 4, 3), F('extra.e1', 14, 7), labOf('otherNote.text', 4, 3), val('otherNote.text', 19, 3));
       row(F('extra.e2', 14, 7)); row(F('extra.e3', 14, 7));
       row(F('reviewer', 4, 12), F('leader', 4, 12), F('inspector', 4, 12));
@@ -158,10 +152,10 @@
       row(F('inspDate', 4, 8), F('line', 5, 8), F('inspTime', 5, 6, 2), F('lotNo', 5, 7));
       row(F('customer', 4, 8), F('wo', 5, 8), F('prodLot', 5, 7));
       row(F('desc', 4, 8), F('partNo', 5, 8), F('barcode', 5, 18));
-      row(head(W.item, 15, 2), head(W.drawSpec, 12, 2), head(W.results, 15), head(W.verdict, 6, 2));
+      row(more(head(W.item, 15, 2), { add: 'items' }), head(W.drawSpec, 12, 2), head(W.results, 15), head(W.verdict, 6, 2));
       row([1, 2, 3].map(function (k) { return { t: 'head', num: k, w: 5, h: 1 }; }));
       // measured items first, then the ones that are only OK / NG, as on paper
-      quant.concat(r.items.filter(function (it) { return it.kind === 'qual'; })).forEach(function (it, j) {
+      quant.concat(linkedItems(r, 'items')).forEach(function (it, j) {
         if (it.kind === 'qual') return row({ t: 'name', it: it, w: 27, h: 1 }, { t: 'qual', it: it, w: 15, h: 1 }, { t: 'judge', it: it, w: 6, h: 1 });
         row({ t: 'name', it: it, w: 15, h: 1 }, { t: 'spec', it: it, bare: true, w: 12, h: 1 }, [0, 1, 2].map(function (k) { return { t: 'read', it: it, i: k, w: 5, h: 1, ord: j * 10 + k }; }), { t: 'judge', it: it, w: 6, h: 1 });
       });
@@ -194,14 +188,11 @@
       row(val('@acMA', 4, 3), val('@reMA', 4, 3), val('@acMI', 4, 3), val('@reMI', 4, 3), val('@n', 5, 3), F('shortQty', 6, 7));
       row(F('rejectQty', 6, 7)); row(F('actualQty', 6, 7));
       appearance();
-      var gap = function (it) { return /^(gap|step)/i.test(it.name || ''); };
-      var fn = quant.filter(function (it) { return /^功能/.test(it.group || '') || /行程/.test(it.name || ''); });
-      var gs = quant.filter(function (it) { return gap(it) && fn.indexOf(it) < 0; });
-      var dm = pair(quant.filter(function (it) { return fn.indexOf(it) < 0 && gs.indexOf(it) < 0; }), { spec: 10, n: 3, w: 4 });
-      table(dm[0], dm[1], W.draw, W.msize, W.size, 1);
+      var fn = area('func'), gs = area('gap'), dm = pair('size', { spec: 10, n: 3, w: 4 });
+      table(dm[0], dm[1], W.draw, W.msize, AREA.size, 1);
       row(lab(W.other, 4, 2), F('gp.gp', 4, 7, 2), F('gp.gpRef', 4, 9, 2), F('barcode', 5, 15));
       row(F(p === 'FQC' ? 'inNo' : 'salesNo', 5, 15));
-      table(p === 'FQC' ? { items: fn, spec: 7, n: 5, w: 3 } : { items: fn, spec: 7, n: 6, w: 3 }, p === 'FQC' ? { items: gs, spec: 7, n: 5, w: 3 } : { items: gs, spec: 7, n: 3, w: 4 }, W.spec, W.act, W.func, 1);
+      table({ items: fn, add: 'func', spec: 7, n: p === 'FQC' ? 5 : 6, w: 3 }, p === 'FQC' ? { items: gs, add: 'gap', spec: 7, n: 5, w: 3 } : { items: gs, add: 'gap', spec: 7, n: 3, w: 4 }, W.spec, W.act, AREA.func, 1);
       row(F('otherNote.text', 4, 44));
       row(F('approver', 4, 12), F('reviewer', 4, 12), F('inspector', 4, 12));
     }

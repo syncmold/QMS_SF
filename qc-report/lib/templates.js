@@ -297,10 +297,89 @@
    * travel) 5 at FQC and 6 at OQC. GAP / STEP stand in that table too, with 5 at FQC and 3 at OQC. */
   function readings(proc, it) {
     if (proc !== 'FQC' && proc !== 'OQC') return T[proc].samples;
-    var name = String(it.name || ''), gap = /^(gap|step)/i.test(name);
-    if (gap) return proc === 'FQC' ? 5 : 3;
-    return /^功能/.test(it.group || '') || /行程/.test(name) ? T[proc].samples : 3;
+    var at = placed(proc, it);
+    return at === 'gap' ? (proc === 'FQC' ? 5 : 3) : at === 'func' ? T[proc].samples : 3;
   }
+
+  /* ---------- where an item of the standard stands on the form ----------
+   * A place is one of the measurement tables below, or one printed check ('appear.a3', 'check.c6').
+   * 'more' = the paper has no box for it: it is listed under the form (補充欄位). The first / last piece
+   * report has a table for everything, so 'items' takes both kinds and there is no 'more'.
+   * The rules were read off filled-in paper forms next to the SIP they were filled in from (2026-12-24):
+   *  - GAP / STEP stand in the right half of 功能檢驗, never in 尺寸檢驗, whatever the SIP calls their category;
+   *  - forces, angles and travel of the moving stand are 功能檢驗, also in a SIP without a category column;
+   *  - a strength in kgf (screws, welded points) is 尺寸檢驗: the unit alone does not make it a function;
+   *  - the gap between the feet and the table is 平整度, not a GAP.
+   * What the rule cannot know the plant sets while importing: `place` of the item, which goes before the rule. */
+  var AREA = {
+    size: L('尺寸檢驗', '尺寸检验', 'Kiểm kích thước', 'ตรวจขนาด'), func: L('功能檢驗', '功能检验', 'Kiểm chức năng', 'ตรวจการทำงาน'), gap: L('功能檢驗 GAP／STEP', '功能检验 GAP／STEP', 'Kiểm chức năng GAP/STEP', 'ตรวจการทำงาน GAP/STEP'),
+    dims: L('四、重要尺度的度量', '四、重要尺度的度量', 'IV. Đo kích thước quan trọng', '4) วัดขนาดสำคัญ'), torque: L('五、扭力檢測記錄', '五、扭力检测记录', 'V. Ghi lực siết', '5) บันทึกแรงบิด'),
+    std: L('標準值', '标准值', 'Giá trị chuẩn', 'ค่ามาตรฐาน'), angle: L('角度', '角度', 'Góc', 'มุม'), screw: L('螺孔', '螺孔', 'Lỗ ren', 'รูเกลียว'), hard: L('硬度', '硬度', 'Độ cứng', 'ความแข็ง'), strong: L('強度', '强度', 'Độ bền', 'ความแข็งแรง'),
+    items: L('檢驗項目', '检验项目', 'Hạng mục kiểm tra', 'รายการตรวจ'), more: L('補充欄位', '补充栏位', 'Mục bổ sung', 'ช่องเพิ่มเติม')
+  };
+  var CHECKS = { IQC: ['check', 'count.assy3', 'count.rohs', 'count.thirdParty'], IPQC: ['appear', 'docs.d7', 'docs.d8'], FAI: ['appear'], FQC: ['appear'], OQC: ['appear'] },
+    TABLES = { IQC: ['std', 'angle', 'screw', 'hard', 'strong'], IPQC: ['dims', 'torque'], FAI: ['items'], FQC: ['size', 'func', 'gap'], OQC: ['size', 'func', 'gap'] };
+  /* Every place of a report, in the order of the form: { k, l, kind: 'quant' | 'qual' | '' (both) }. */
+  var PLACES = {};
+  function places(proc) {
+    if (PLACES[proc]) return PLACES[proc];
+    var checks = [];
+    CHECKS[proc].forEach(function (c) {
+      var d = c.split('.');
+      blockOf(proc, d[0]).rows.forEach(function (row) { if (!d[1] || d[1] === row.k) checks.push({ k: d[0] + '.' + row.k, l: cell(proc, d[0] + '.' + row.k).l, kind: 'qual' }); });
+    });
+    var tables = TABLES[proc].map(function (k) { return { k: k, l: AREA[k], kind: k === 'items' ? '' : 'quant' }; });
+    return (PLACES[proc] = proc === 'FAI' ? tables.concat(checks) : checks.concat(tables, [{ k: 'more', l: AREA.more, kind: 'qual' }]));
+  }
+  function fits(proc, k, kind) { return places(proc).some(function (p) { return p.k === k && (!p.kind || p.kind === kind); }); }
+
+  /* What a check of the form is about. A text that names one of them belongs there; one that names two or none is left
+   * to the plant ("no shrinking, scratches or burrs" is not one check). */
+  var PACK = { IQC: 'check.c6', IPQC: 'docs.d7', '': 'appear.a8' }, LABEL = { IQC: 'check.c8', IPQC: 'docs.d8' };
+  var ABOUT = [
+    [/包[裝装]/, PACK, 1], [/[條条][碼码]|[標标][簽籤签]|外箱[標标][識识]/, LABEL],
+    [/毛[邊边刺]/, { IQC: 'check.c1', IPQC: 'appear.a1', FAI: 'appear.a1', '': 'appear.a1' }], [/刮[傷伤痕]|[划劃][傷伤]|[磕碰][傷伤]/, { IQC: 'check.c2', IPQC: 'appear.a6', FAI: 'appear.a5', '': 'appear.a5' }],
+    [/油[污汙漬渍]|[髒脏][污汙]|水[漬渍]/, { IQC: 'check.c3', IPQC: 'appear.a2', FAI: 'appear.a2', '': 'appear.a2' }], [/[電电][鍍镀]/, { IQC: 'check.c4', IPQC: 'appear.a3', FAI: 'appear.a6', '': 'appear.a6' }],
+    [/平[整面]度|[腳脚][墊垫].*([貼贴着著]地)/, { IPQC: 'appear.a5', '': 'appear.a7' }, 1], [/定位/, { IPQC: 'appear.a9', '': 'appear.a3' }], [/[變变]形/, { IQC: 'check.c5' }], [/牙孔|螺[紋纹]|[英公]制牙/, { IPQC: 'appear.a8' }],
+    [/[組组][裝装]|[實实]配|^[組组]配/, { IQC: 'count.assy3', IPQC: 'appear.a4', '': 'appear.a4' }]
+  ];
+  // '' = FQC and OQC. 首/末件 has a table for every item of the standard: on paper assembly, flatness and packing are rows of it, only the surface goes to the 8 checks
+  function on(at, proc) { return at[proc] || (proc === 'FQC' || proc === 'OQC' ? at[''] : '') || ''; }
+  function exact(proc, it) {   // the item is the check itself, by name
+    var n = plainName(it), hit = '';
+    T[proc].blocks.forEach(function (b) { (Array.isArray(b.rows) ? b.rows : []).forEach(function (row) { if (!hit && row.m && row.m.test(n)) hit = b.k + '.' + row.k; }); });
+    return hit;
+  }
+  function flat(v) { return String(v || '').replace(/\s/g, ''); }
+  function autoPlace(proc, it) {
+    // a stored name starts with the balloon ('①A GAP ...'); on the import screen the balloon is still apart
+    var no = flat(it.no), raw = String(it.name || ''), name = flat(no && raw.indexOf(it.no + ' ') === 0 ? raw.slice(String(it.no).length) : raw), group = flat(it.group);
+    if (it.kind === 'qual') {
+      var hit = exact(proc, { name: name }), rest = proc === 'FAI' ? 'items' : 'more', title = name.split(/[:：]/)[0]; if (hit) return hit;
+      if (/包[裝装]|外箱/.test(group) || /^([單单][體体]|整[體体])包[裝装]$/.test(title)) return on(/[條条][碼码]|[標标][簽籤签識识]|外箱/.test(title + (/外箱/.test(group) ? group : '')) ? LABEL : PACK, proc) || rest;
+      // the title names the check; where the SIP has no category column the group is that title. The text itself comes last
+      var note = group === '圖面註記', said = note ? [name] : [title, group, name];
+      for (var i = 0; i < said.length; i++) {
+        var a = ABOUT.filter(function (x) { return x[0].test(said[i]); });
+        // the writing next to a picture says little by itself ("burrs etc., screws missing ..."): only packing and flatness are safe
+        if (a.length) return (a.length === 1 && (!note || a[0][2]) && on(a[0][1], proc)) || rest;
+      }
+      return rest;
+    }
+    if (proc === 'FAI') return 'items';
+    var unit = it.unit || '', s = group + ' ' + name, feet = /平[整面]度|[腳脚][墊垫]/.test(name), force = /^(kgf?|n$|n[·.\-]?|g$)/i.test(unit) && !/重量/.test(s);
+    if (proc === 'IQC') return /硬度/.test(s) ? 'hard' : /[強强]度/.test(s) ? 'strong' : /[螺牙]/.test(s) ? 'screw' : unit === '°' || (/角度/.test(s) && !force) ? 'angle' : 'std';
+    if (proc === 'IPQC') return force ? 'torque' : 'dims';
+    if (!feet && (/gap|step|段差|[間间]隙/i.test(name) || /^[①-⑳][A-Z]$/.test(no))) return 'gap';
+    if (/^功能(?!.*尺寸)/.test(group) || /行程|[前後后][傾倾仰推]|[左右]旋|高[低底]差|[插拔推拉]力|拆卸力/.test(s)) return 'func';
+    // Tilt / Lift / Pivot / Swivel: the movement, but in a list of dimensions only the name of a part (Tilt 蓋)
+    return /tilt|lift|pivot|swivel/i.test(s) && !/^[標标][注註]?.*尺寸/.test(group) ? 'func' : 'size';
+  }
+  /* The place in a standard: what the plant chose, else the rule. */
+  function placeOf(proc, it) { return it.place && fits(proc, it.place, it.kind) ? it.place : autoPlace(proc, it); }
+  /* The place in a report. The report keeps the place of each item from the day it was started; one from before that
+   * (2026-12-24) goes by the rule for what is measured, and links a check only to the item of the same name, as it did then. */
+  function placed(proc, it) { return it.place || it.kind !== 'qual' ? placeOf(proc, it) : exact(proc, it) || (proc === 'FAI' ? 'items' : 'more'); }
 
   /* What one layout ref stands for: { kind, path, l, ... }.
    * kind: field | samp | okng | yesno | have | score | auto | text | date | enum | stock | check
@@ -363,7 +442,7 @@
     return /^(iqc|fqc)Result$/.test(opts) ? optLabel('lotResult', v) : null;   // a saved report may hold an answer the form no longer offers
   }
 
-  var api = { T: T, readings: readings, cell: cell, beside: beside, sampStd: sampStd, blockOf: blockOf, plainName: plainName, OPTS: OPTS, VALS: VALS, optValue: optValue, optLabel: optLabel, DEFECT_CODES: DEFECT_CODES, L: L, PROCESSES: ['IQC', 'IPQC', 'FAI', 'FQC', 'OQC'] };
+  var api = { T: T, readings: readings, AREA: AREA, places: places, autoPlace: autoPlace, placeOf: placeOf, placed: placed, cell: cell, beside: beside, sampStd: sampStd, blockOf: blockOf, plainName: plainName, OPTS: OPTS, VALS: VALS, optValue: optValue, optLabel: optLabel, DEFECT_CODES: DEFECT_CODES, L: L, PROCESSES: ['IQC', 'IPQC', 'FAI', 'FQC', 'OQC'] };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.QcTemplates = api;
 })(typeof window !== 'undefined' ? window : this);

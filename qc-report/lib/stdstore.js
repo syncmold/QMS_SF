@@ -11,15 +11,19 @@
   function up(s) { return String(s == null ? '' : s).trim().toUpperCase(); }
   /* rows: every saved version for one part number and one report. Returns what may be used, normally one:
    * the newest version of the strongest source. Several only when that source holds standards for different models;
-   * a version without a model counts for every model, so it replaces what is older. */
+   * a version without a model counts for every model, so it replaces what is older. A version that was changed (based_on of a
+   * later one) is out, also when the change was the model: else the old model would stay in force next to the new one. What it
+   * had replaced before stays replaced, so correcting a model never brings an even older version back. */
   function candidates(rows) {
+    var old = rows.map(function (r) { return r.based_on; }).filter(Boolean), changed = function (r) { return old.indexOf(r.ver) >= 0; };
     var list = rows.slice().sort(function (a, b) { return RANK.indexOf(a.source_type) - RANK.indexOf(b.source_type) || b.ver - a.ver; });
-    var keep = [];
-    list.forEach(function (r) {
-      if (r.source_type !== list[0].source_type) return;
-      if (!keep.some(function (k) { return !up(k.model) || !up(r.model) || up(k.model) === up(r.model); })) keep.push(r);
+    var top = list.filter(function (r) { return !changed(r); })[0], newer = [];
+    return list.filter(function (r) {
+      if (!top || r.source_type !== top.source_type) return false;
+      var replaced = newer.some(function (k) { return !up(k.model) || !up(r.model) || up(k.model) === up(r.model); });
+      newer.push(r);
+      return !replaced && !changed(r);
     });
-    return keep;
   }
   /* The one made for this model. The report may put the brand in front of the model; the standard has the model only. */
   function forModel(list, model) {
@@ -53,10 +57,9 @@
   }
 
   /* The sampling plan (level, AQL) is printed on the SIP, the files of Suzhou's own system have none. So a standard
-   * without one takes it from the newest saved version of the same part and report that has it. */
-  function samplingOf(rows) {
-    return (rows.filter(function (r) { return r.sampling && r.sampling.level; }).sort(function (a, b) { return b.ver - a.ver; })[0] || {}).sampling || null;
-  }
+   * without one takes it from the newest saved version of the same part and report that has it (planOf: which version that is). */
+  function planOf(rows) { return rows.filter(function (r) { return r.sampling && r.sampling.level; }).sort(function (a, b) { return b.ver - a.ver; })[0] || null; }
+  function samplingOf(rows) { return (planOf(rows) || {}).sampling || null; }
 
   function typeName(type, t) { return { SIP: 'SIP', DRAWING: t('impTypeDWG'), XLSX: t('impTypeXLSX') }[type] || type; }
   /* A saved row as the report uses it. */
@@ -94,16 +97,20 @@
       figGet: function (h) { return Promise.resolve(figs()[h] || ''); },
       saveStandards: function (rows) {
         var list = all(), saved = rows.map(function (r) {
-          var row = Object.assign({ id: list.length + 1, ver: list.filter(function (x) { return x.partno === r.partno && x.process === r.process; }).length + 1, created_at: new Date().toISOString(), created_by: '' }, r);
+          var row = Object.assign({ id: list.reduce(function (m, x) { return Math.max(m, x.id); }, 0) + 1, ver: list.filter(function (x) { return x.partno === r.partno && x.process === r.process; }).reduce(function (m, x) { return Math.max(m, x.ver); }, 0) + 1, created_at: new Date().toISOString(), created_by: '' }, r);
           list.push(row); return row;
         });
         try { localStorage.setItem(KEY, JSON.stringify(list)); } catch (e) { return Promise.reject(e); }
         return Promise.resolve(saved);
+      },
+      deleteStandard: function (id) {
+        try { localStorage.setItem(KEY, JSON.stringify(all().filter(function (r) { return r.id !== id; }))); } catch (e) { return Promise.reject(e); }
+        return Promise.resolve();
       }
     };
   }
 
-  var api = { RANK: RANK, candidates: candidates, forModel: forModel, samplingOf: samplingOf, fromRow: fromRow, label: label, typeName: typeName, local: local, NATURES: NATURES, natures: natures, forOrder: forOrder };
+  var api = { RANK: RANK, candidates: candidates, forModel: forModel, samplingOf: samplingOf, planOf: planOf, fromRow: fromRow, label: label, typeName: typeName, local: local, NATURES: NATURES, natures: natures, forOrder: forOrder };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.QcStdStore = api;
 })(typeof window !== 'undefined' ? window : this);

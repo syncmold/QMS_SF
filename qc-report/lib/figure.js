@@ -4,7 +4,7 @@
  * The pictures are kept apart from the standards (qms_sf_figures, one row per picture), because every item of a page
  * shows the same picture and every part number and report of a SIP too. They are fetched when somebody opens one.
  *
- *   QcFigure.show({ src, at, title, view, close, buttons })   src: data URL or a promise of one; view(): { top, height } inside a long frame
+ *   QcFigure.show({ src, at, title, view, close, buttons, closed })   closed(): after the window is shut; src: data URL or a promise of one; view(): { top, height } inside a long frame
  *   QcFigure.shrink(file) -> promise of a JPEG data URL (a picture the user picked)
  *   QcFigure.cached(load) -> load(h) that asks only once per picture
  */
@@ -51,6 +51,7 @@
       dlg.querySelector('.figbox').style.maxHeight = Math.max(160, v.height - 120) + 'px'; fit(dlg);
     }
     img.removeAttribute('src'); msg.textContent = o.wait || '…'; dlg.setAttribute('data-state', 'wait');
+    dlg.onclose = function () { if (dlg.contains(document.activeElement)) document.activeElement.blur(); if (o.closed) o.closed(); };   // the focus goes back by itself only when the button that opened this is still there
     if (!dlg.open) dlg.showModal(); fit(dlg); place();
     Promise.resolve(o.src).then(function (src) {
       if (!src) throw new Error('no picture');
