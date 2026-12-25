@@ -59,6 +59,9 @@ jobs:
       - name: Inspection standards
         if: ${{ !cancelled() }}
         run: node qc-report/test/std-import-test.js
+      - name: Changing and deleting an inspection standard
+        if: ${{ !cancelled() }}
+        run: node qc-report/test/std-edit-test.js
       - name: Four languages, as administrator and as plant user
         if: ${{ !cancelled() }}
         run: |

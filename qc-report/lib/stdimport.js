@@ -877,7 +877,9 @@
     dlg.querySelector('h2').textContent = t('loadStd'); $('.pick').textContent = t('impPick'); $('#impSave').textContent = t('impSaveAll'); $('#impClose').textContent = t('impClose');
     show(true); draw();
   }
+  /* A saved version was deleted: its file is no longer "saved" here, so it can be picked again. */
+  function forget(r) { docs = docs.filter(function (d) { return d.state !== 'saved' || d.saved.indexOf([d.site, r.partno, r.process, '#' + r.ver].filter(Boolean).join(' ')) < 0; }); if (docs.indexOf(cur) < 0) cur = docs.filter(function (d) { return d.doc; })[0] || null; }
   /* takes the place of the report, so there is one scroll bar */
   function show(on) { document.getElementById('imp').hidden = !on; document.body.classList.toggle('importing', on); if (A.onToggle) A.onToggle(); }
-  root.QcStdImport = { open: open, state: function () { return { docs: docs, busy: busy, cur: cur }; }, rowsOf: rowsOf, problems: problems, countFor: countFor };
+  root.QcStdImport = { open: open, forget: forget, state: function () { return { docs: docs, busy: busy, cur: cur }; }, rowsOf: rowsOf, problems: problems, countFor: countFor };
 })(window);

@@ -19,7 +19,8 @@ const WHO = {
   supplier: P(8, 'supplier@t.test', 'admin', { account_type: 'supplier' }), supplierEditor: P(11, 'supplier2@t.test', 'editor', { account_type: 'supplier' }), stopped: P(9, 'stopped@t.test', 'admin', { active: false }), removed: P(10, 'removed@t.test', 'admin', { can_access_qms: false }),
 };
 Object.assign(WHO, { dto: P(12, 'DTO@t.test', 'admin', { site_code: 'SY' }), dtoLow: P(13, 'dtolow@t.test', 'query', { site_code: 'SY' }),
-  gtAdmin: P(14, 'gtadmin@t.test', 'admin', { site_code: 'GT' }), gtLook: P(15, 'gtlook@t.test', 'editor', { site_code: 'GT', view_sites: ['SF', 'S1'] }), noSite: P(16, 'nosite@t.test', 'editor', { site_code: null }),
+  gtAdmin: P(14, 'gtadmin@t.test', 'admin', { site_code: 'GT' }), gtLook: P(15, 'gtlook@t.test', 'editor', { site_code: 'GT', view_sites: ['SF', 'S1'] }), noSite: P(16, 'nosite@t.test', 'editor', { site_code: null }), gtBoss: P(18, 'gtboss@t.test', 'supervisor', { site_code: 'GT', view_sites: ['SF', 'SY'] }),   // gtBoss：能刪、又看得到別廠
+ 
   auditor: P(17, 'Auditor@t.test', 'query', { site_code: 'SY', view_sites: ['SF', 'SY'] }) });   // 只能看檢驗標準的名單上
 // ADMINS＝「⚫ 全部」（看稽核）；SYS＝系統管理員名單（改設定）。停用、沒權限、供應商就算在名單上也不算
 const ADMINS = ['admin', 'adminOld', 'virtual', 'dto', 'gtAdmin'], SYS = ['dto', 'dtoLow'], LISTED = SYS.concat('stopped', 'removed', 'supplier');
@@ -66,6 +67,7 @@ const ALL = Object.keys(WHO).concat('stranger', 'anon'), OTHERS = ALL.filter((k)
     });
     return out;
   };
+  const wipe = () => db.exec('delete from qms_sf_standards; delete from qms_sf_standards_deleted');   // 刪過的版次號不重用，要兩張一起清
   const canImport = async (who) => { const r = await as(who, 'select qms_sf_can_import() v'); return !r.err && r.rows[0].v; };
   const STD = "insert into qms_sf_standards (partno,process,source_type,items,created_by) values ('P1','IQC','SIP','[{}]','別人的名字') returning created_by";
 
@@ -88,13 +90,13 @@ const ALL = Object.keys(WHO).concat('stranger', 'anon'), OTHERS = ALL.filter((k)
   await db.query("update qms_profiles set emp_id=(select emp_id from qms_sf_sysadmins where email='dto@t.test') where email='admin@t.test'"); ok(!(await as('admin', 'select qms_sf_is_sysadmin() v')).rows[0].v, '冒用工號沒用');
 
   console.log('• 匯入標準：原 QMS「修改」以上，供應商、停用、沒有 QMS 權限的都不行');
-  const IMPORT = ADMINS.concat('supervisor', 'editor', 'gtLook', 'noSite'), HOMELESS = ['virtual', 'noSite'];   // 沒有廠區的人，不寫廠區就存不進去
+  const IMPORT = ADMINS.concat('supervisor', 'editor', 'gtLook', 'gtBoss', 'noSite'), HOMELESS = ['virtual', 'noSite'];   // 沒有廠區的人，不寫廠區就存不進去
   let r;
   for (const w of Object.keys(WHO).concat('stranger', 'anon')) {
     const yes = IMPORT.includes(w); r = await as(w, STD);
     ok((await canImport(w)) === yes, w + ' can_import'); ok(r.n === (yes && !HOMELESS.includes(w) ? 1 : 0), w + ' 新增標準（沒寫廠區，舊版網頁）' + (r.err || r.n));
     if (yes && r.n) ok(r.rows[0].created_by === WHO[w].name, '匯入者是登入的人，不是網頁送的名字：' + r.rows[0].created_by);
-    ok((await as(w, "update qms_sf_standards set part_name='x'")).n === 0 && (await as(w, 'delete from qms_sf_standards')).n === 0, w + ' 不能改、不能刪舊版');
+    ok((await as(w, "update qms_sf_standards set part_name='x'")).n === 0, w + ' 不能直接改舊版（修改是存成新的一版）');
   }
   // 只能看的名單：不會因此能匯入（上面 IMPORT 沒有 auditor），名單本身網頁碰不到
   for (const w of ALL) ok(((await as(w, 'select qms_sf_is_std_viewer() v')).rows[0] || {}).v === (w === 'auditor') || w === 'anon', w + ' is_std_viewer');
@@ -106,11 +108,11 @@ const ALL = Object.keys(WHO).concat('stranger', 'anon'), OTHERS = ALL.filter((k)
 
   const bySite = async (again) => {
     console.log('• 標準依廠區分開' + (again || ''));
-    await db.exec("delete from qms_sf_standards; insert into qms_sf_standards (site_code,partno,process,source_type,items) values ('SF','P1','IQC','SIP','[{}]'), ('SF','P1','IQC','SIP','[{}]'), ('GT','P1','IQC','XLSX','[{}]'), ('SY','P1','IQC','SIP','[{}]')");
+    await wipe(); await db.exec("insert into qms_sf_standards (site_code,partno,process,source_type,items) values ('SF','P1','IQC','SIP','[{}]'), ('SF','P1','IQC','SIP','[{}]'), ('GT','P1','IQC','XLSX','[{}]'), ('SY','P1','IQC','SIP','[{}]')");
     ok((await db.query("select string_agg(site_code||ver, ',' order by id) v from qms_sf_standards")).rows[0].v === 'SF1,SF2,GT1,SY1', '各廠自己編版次');
     const ALLSITES = SYS.concat('virtual'), OUT = ['supplier', 'supplierEditor', 'stopped', 'removed', 'stranger', 'anon', 'noSite'];
     for (const w of ALL) {
-      const sees = OUT.includes(w) ? '' : ALLSITES.includes(w) ? 'GT,SF,SY' : w === 'gtLook' ? 'GT,SF' : w === 'auditor' ? 'SF,SY' : w === 'gtAdmin' ? 'GT' : 'SF';
+      const sees = OUT.includes(w) ? '' : ALLSITES.includes(w) || w === 'gtBoss' ? 'GT,SF,SY' : w === 'gtLook' ? 'GT,SF' : w === 'auditor' ? 'SF,SY' : w === 'gtAdmin' ? 'GT' : 'SF';
       ok((await as(w, 'select distinct site_code s from qms_sf_standards order by 1')).rows.map((x) => x.s).join() === sees, w + ' 看得到的廠區應該是「' + sees + '」');
       for (const s of ['SF', 'GT', 'SY']) {
         const may = IMPORT.includes(w) && (ALLSITES.includes(w) || WHO[w].site_code === s);
@@ -124,6 +126,50 @@ const ALL = Object.keys(WHO).concat('stranger', 'anon'), OTHERS = ALL.filter((k)
   };
   await bySite();
   await db.exec(read('sql/QMS_SF_01_standards.sql')); await bySite('（之後有人單獨重跑 QMS_SF_01，還是擋得住）');
+  ok((await as('dto', 'delete from qms_sf_standards')).n === 0, '單獨重跑 QMS_SF_01 會收回刪除，不會放寬'); await db.exec(read('sql/QMS_SF_05_standards_by_site.sql')); await db.exec(read('sql/QMS_SF_08_standards_edit.sql'));
+
+  console.log('• 修改、刪除標準：修改要「修改」以上，存成新的一版；刪除要「刪除」以上，只能刪本廠的');
+  {
+    const DEL = ADMINS.concat('supervisor', 'gtBoss'), ROWS = "insert into qms_sf_standards (site_code,partno,process,source_type,items,created_by) values ('SF','P1','IQC','SIP','[{\"n\":1}]','a'), ('GT','P1','IQC','SIP','[{}]','a'), ('SY','P1','IQC','SIP','[{}]','a')";
+    await wipe(); await db.exec(ROWS);
+    for (const w of ALL) {
+      ok(((await as(w, 'select qms_sf_can_delete_std() v')).rows[0] || {}).v === DEL.includes(w) || w === 'anon', w + ' can_delete_std');
+      for (const s of ['SF', 'GT', 'SY']) {
+        const mine = SYS.concat('virtual').includes(w) || (WHO[w] || {}).site_code === s, del = DEL.includes(w) && mine, mod = IMPORT.includes(w) && mine;
+        r = await as(w, `delete from qms_sf_standards where site_code='${s}' returning ver`); ok(r.n === (del ? 1 : 0), w + ' 刪 ' + s + (del ? ' 應該可以 ' : ' 應該擋下 ') + (r.err || r.n));
+        r = await as(w, `insert into qms_sf_standards (site_code,partno,process,source_type,items,based_on) values ('${s}','P1','IQC','SIP','[{}]',1) returning ver, based_on, created_by`);
+        ok(r.n === (mod ? 1 : 0), w + ' 改 ' + s + (mod ? ' 應該可以 ' : ' 應該擋下 ') + (r.err || r.n)); if (mod && r.n) ok(r.rows[0].ver === 2 && r.rows[0].based_on === 1 && r.rows[0].created_by === WHO[w].name, w + ' 改完是新的一版，記是誰改的 ' + JSON.stringify(r.rows[0]));
+      }
+      for (const q of ['select * from qms_sf_standards_deleted', "insert into qms_sf_standards_deleted (id,site_code,partno,process,ver,content) values (1,'SF','P1','IQC',9,'{}')", 'delete from qms_sf_standards_deleted']) { r = await as(w, q); ok(!!r.err && !r.n, w + ' 碰不到刪除的備份：' + q); }
+    }
+    ok(!!(await as('anon', 'select qms_sf_can_delete_std()')).err, '沒登入不能問');
+    ok((await db.query('select count(*)::int n from qms_sf_standards')).rows[0].n === 3, '上面都復原了');
+    // 刪掉的留一份，版次號不重用，放得回去
+    const NEXT = (based) => `insert into qms_sf_standards (site_code,partno,process,source_type,items,based_on) values ('SF','P1','IQC','SIP','[{}]',${based}) returning ver`, now = async () => (await db.query("select string_agg(ver||'<'||coalesce(based_on::text,''), ',' order by ver) v from qms_sf_standards where site_code='SF'")).rows[0].v;
+    await as('editor', NEXT(1), [], true); await as('editor', NEXT(2), [], true); ok((await now()) === '1<,2<1,3<2', '連續修改兩次 ' + await now());
+    await as('supervisor', "delete from qms_sf_standards where site_code='SF' and ver=2", [], true); ok((await now()) === '1<,3<1', '刪掉中間那版，後面的接到更前面，舊的不會重新生效 ' + await now());
+    await as('supervisor', "delete from qms_sf_standards where site_code='SF' and ver=3", [], true); r = await as('editor', NEXT('null'), [], true); ok(r.n === 1 && r.rows[0].ver === 4, '刪了 V3，下一版是 V4 不是 V3 ' + JSON.stringify(r));
+    ok((await as('gtLook', "insert into qms_sf_standards (partno,process,source_type,items) values ('P1','IQC','SIP','[{}]') returning ver")).rows[0].ver === 2, '別廠的版次不受影響');
+    await db.exec(read('sql/QMS_SF_05_standards_by_site.sql')); await db.exec("delete from qms_sf_standards where site_code='SF' and ver=4"); r = await as('editor', NEXT('null'), [], true); ok(r.rows[0].ver === 5, '單獨重跑 QMS_SF_05，刪過的版次號還是不重用 ' + JSON.stringify(r));
+    await as('supervisor', "delete from qms_sf_standards where site_code='SF' and ver=1", [], true); r = (await db.query("select id, ver, deleted_by, content->'items' i from qms_sf_standards_deleted where site_code='SF' order by ver")).rows;
+    ok(r.map((x) => x.ver).join() === '1,2,3,4' && r[0].deleted_by === 'supervisor' && r[3].deleted_by === '' && JSON.stringify(r[0].i) === '[{"n":1}]', '備份記了誰刪的、整份內容 ' + JSON.stringify(r));
+    await db.query('insert into qms_sf_standards select (jsonb_populate_record(null::qms_sf_standards, d.content)).* from qms_sf_standards_deleted d where d.id = $1 and d.ver = $2', [r[0].id, 1]);
+    ok((await db.query("select ver, items from qms_sf_standards where site_code='SF' order by ver desc limit 1")).rows.map((x) => x.ver + JSON.stringify(x.items)).join() === '6[{"n":1}]', '照說明用 SQL 放得回去，接在最後面');
+    await as('supervisor', "delete from qms_sf_standards where site_code='SF' and ver=6", [], true); await db.query('insert into qms_sf_standards select (jsonb_populate_record(null::qms_sf_standards, d.content)).* from qms_sf_standards_deleted d where d.id = $1 and d.ver = $2', [r[0].id, 6]); ok(/7</.test(await now()), '放回去又刪掉，還放得回去 ' + await now());
+    // 改自哪一版：永遠指到還在的那一版，更舊的才不會重新生效
+    await wipe(); await db.exec(ROWS); for (const b of [1, 2, 3]) await as('editor', NEXT(b), [], true); r = await as('supervisor', "delete from qms_sf_standards where site_code='SF' and ver in (2,3)", [], true); ok(r.n === 2 && (await now()) === '1<,4<1', '一次刪掉相鄰兩版 ' + await now());
+    for (const more of ['3,4', '3,4,5']) {   // 先刪過 V2 再一次刪好幾版：資料庫處理的順序不一定由小到大
+      await wipe(); await db.exec(ROWS); for (let b = 1; b <= more.split(',').length + 2; b++) await as('editor', NEXT(b), [], true);
+      await as('supervisor', "delete from qms_sf_standards where site_code='SF' and ver=2", [], true); r = await as('supervisor', `delete from qms_sf_standards where site_code='SF' and ver in (${more})`, [], true); ok(r.n === more.split(',').length && (await now()) === '1<,' + (+more.slice(-1) + 1) + '<1', '刪過 V2 再一次刪 V' + more + ' ' + await now());
+    }
+    await wipe(); await db.exec(ROWS); for (const b of [1, 2, 3]) await as('editor', NEXT(b), [], true); await as('supervisor', "delete from qms_sf_standards where site_code='SF' and ver in (2,3)", [], true);
+    await as('supervisor', "delete from qms_sf_standards where site_code='SF' and ver=4", [], true); r = await as('editor', NEXT(4), [], true); ok(r.n === 1 && (await now()) === '1<,5<1', '修改期間原來那版被刪了，存檔時接到更前面 ' + await now());
+    await as('editor', NEXT(99), [], true); await as('editor', NEXT(7), [], true); ok((await now()) === '1<,5<1,6<,7<', '寫還沒有的版次不算 ' + await now());
+    ok(!!(await as('admin', "select qms_sf_standards_live('SF','P1','IQC',1)")).err, '內部用的函式不能直接叫');
+    // 降級後馬上不能刪
+    await db.query("update qms_profiles set qms_role='editor' where id=$1", [WHO.supervisor.id]); ok((await as('supervisor', 'delete from qms_sf_standards')).n === 0, '降成「修改」後馬上不能刪'); await db.query("update qms_profiles set qms_role='supervisor' where id=$1", [WHO.supervisor.id]);
+    await wipe();
+  }
 
   if ((await db.query("select to_regclass('public.qms_sf_figures') t")).rows[0].t) {
     console.log('• 附圖：和標準同一條規則');
@@ -190,7 +236,7 @@ const ALL = Object.keys(WHO).concat('stranger', 'anon'), OTHERS = ALL.filter((k)
   const tables = (await db.query("select c.relname t, c.relrowsecurity rls from pg_class c where c.relnamespace='public'::regnamespace and c.relkind='r' order by 1")).rows;
   ok(tables.every((x) => x.rls || /^mhr_/.test(x.t)), '每張表都開了 RLS：' + tables.filter((x) => !x.rls).map((x) => x.t));
   // 每張 QMS 表都要在這裡：records＝登入者都能寫的檢驗紀錄；其餘上面各有測試
-  const KNOWN = { records: ['qms_fai_records', 'qms_cpk_records', 'qms_part_specs', 'qms_ncr_records'], tested: ['qms_site_config', 'qms_supplier_list', 'qms_oms_people', 'oms_factories', 'qms_profiles', 'qms_sf_standards', 'qms_sf_figures', 'qms_sf_sysadmins', 'qms_sf_std_viewers', 'qms_sf_audit', 'qms_sf_signoffs', 'qms_sf_report_editors'] };
+  const KNOWN = { records: ['qms_fai_records', 'qms_cpk_records', 'qms_part_specs', 'qms_ncr_records'], tested: ['qms_site_config', 'qms_supplier_list', 'qms_oms_people', 'oms_factories', 'qms_profiles', 'qms_sf_standards', 'qms_sf_standards_deleted', 'qms_sf_figures', 'qms_sf_sysadmins', 'qms_sf_std_viewers', 'qms_sf_audit', 'qms_sf_signoffs', 'qms_sf_report_editors'] };
   const unknown = tables.map((x) => x.t).filter((t) => !/^mhr_/.test(t) && !KNOWN.records.concat(KNOWN.tested).includes(t));
   ok(!unknown.length, '有表沒說明誰能寫，請補上測試：' + unknown);
   for (const { t } of tables) if (t !== 'qms_site_config' && t !== 'oms_factories') ok((await as('anon', `select * from ${t}`)).rows.length === 0, '沒登入讀不到 ' + t);

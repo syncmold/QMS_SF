@@ -1,5 +1,5 @@
 /*
- * 誰看得到「檢驗標準管理」（原 QMS「修改」以上，或在只能看的名單上）和「設定」（只有資料庫名單上的系統管理員）。假登入、假資料，網路全部攔截，不連資料庫。
+ * 誰看得到「檢驗標準管理」（原 QMS「修改」以上，或在只能看的名單上）、誰能修改和刪除標準，以及誰看得到「設定」（只有資料庫名單上的系統管理員）。假登入、假資料，網路全部攔截，不連資料庫。
  * 這裡只測畫面；真正擋寫入的是資料庫規則，測試在 permission-db-test.js。
  *   NODE_PATH=<有 playwright 的 node_modules> [BROWSER=msedge] [SHOTS=<資料夾>] node test/permission-ui-test.js
  */
@@ -12,13 +12,13 @@ let fails = 0, checks = 0;
 function ok(c, m) { checks++; if (!c) { fails++; console.log('  FAIL ' + m); } }
 async function open(browser, session, stds) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } }), errors = [], writes = [];
-  await ctx.route('**/*', (r) => {
+  await ctx.route('**/*', async (r) => {
     const q = r.request(), u = new URL(q.url()), json = (b, status) => r.fulfill({ status: status || 200, contentType: 'application/json', body: JSON.stringify(b) });
     if (/supabase\.co$/.test(u.host)) {
       const at = u.pathname.replace('/rest/v1/', ''), get = q.method() === 'GET';
       if (!get) writes.push(q.method() + ' ' + at);
       if (stds && at === 'qms_site_config' && get) return json([['SF', '蘇州'], ['GT', '觀音'], ['SH', '上海']].map(([code, name], i) => ({ code, name, active: true, sort_order: i })));
-      if (stds && at === 'qms_sf_standards') return json(stds(u.searchParams, get ? null : q.postDataJSON()));
+      if (stds && at === 'qms_sf_standards') { /* 回的是發問當時的內容 */ const ms = stds.slow, no = stds.fail && stds.fail(q.method()), a = JSON.parse(JSON.stringify(no ? { message: 'x' } : stds(u.searchParams, get || q.method() === 'DELETE' ? null : q.postDataJSON(), q.method()))); if (ms) await new Promise((r) => setTimeout(r, ms)); return json(a, no ? 403 : 200); }
       return json([]);
     }
     if (u.origin + '/' !== HOST) return r.abort();
@@ -41,7 +41,7 @@ async function open(browser, session, stds) {
   return { ctx, page, errors, writes, said, menu, std, shot: (n) => SHOTS && page.screenshot({ path: path.join(SHOTS, n + '.png') }) };
 }
 const who = (role, more) => Object.assign({ userName: '測試品檢', userKey: 'qc@t', email: 'qc@t', role }, more), BOSS = who('admin', { userName: '測試管理員', userKey: 'boss@t', email: 'boss@t', sysAdmin: true });
-const NO = '匯入檢驗標準需要「修改」以上權限', save = (p) => p.evaluate(() => QSF_HOST.saveStandards([]).then(() => 'saved', (e) => e.userMessage));
+const NO = '匯入或修改檢驗標準需要「修改」以上權限', save = (p) => p.evaluate(() => QSF_HOST.saveStandards([]).then(() => 'saved', (e) => e.userMessage));
 // 從主控台直接叫設定頁的存檔
 const poke = (x) => { x.writes.length = 0; return x.page.evaluate(async () => { document.getElementById('e-site-code').value = 'ZZ01'; document.getElementById('e-site-name').value = 'x'; saveSiteEditor(); saveSupplierList([{ code: 'ZZ', name: 'x' }]); await sbDeleteSite('SH').catch(() => 0); await new Promise((r) => setTimeout(r, 200)); }); };
 
@@ -100,13 +100,14 @@ async function admin(browser) {
 const SITES = ['SF', 'GT', 'SH'];
 function fakeStds(sees) {
   const row = (id, site_code, part_name, source_type) => ({ id, site_code, partno: 'P-1', process: 'IQC', ver: 1, source_type, source_file: site_code + '.pdf', doc_no: '', doc_rev: 'A', model: '', part_kind: 'FG', part_name, sampling: null, created_by: 'x', created_at: '2026-12-22T00:00:00Z', items: [{ seq: 1, group: '外觀', name: site_code + ' 的項目', kind: 'qual', cls: 'MI', method: '', unit: '', flags: [] }] });
-  const db = [row(1, 'SF', '蘇州標準', 'XLSX'), row(2, 'GT', '觀音標準', 'SIP'), row(3, 'SH', '上海標準', 'SIP')], asked = [], posted = [];
-  const f = (q, body) => {
-    if (body) { const add = body.map((r, i) => Object.assign({}, r, { id: 100 + db.length + i, ver: 1 + db.filter((x) => x.site_code === r.site_code && x.partno === r.partno && x.process === r.process).length, created_at: '2026-12-22T01:00:00Z' })); posted.push(...add); db.push(...add); return add; }
+  const db = [row(1, 'SF', '蘇州標準', 'XLSX'), row(2, 'GT', '觀音標準', 'SIP'), row(3, 'SH', '上海標準', 'SIP')], asked = [], posted = [], sent = [], deleted = [];   // sent：網頁送出的原文；posted：存好的樣子
+  const f = (q, body, method) => {
+    if (method === 'DELETE') { const i = f.refuse ? -1 : db.findIndex((x) => 'eq.' + x.id === q.get('id')); if (i < 0) return []; deleted.push(db[i]); return db.splice(i, 1).map((x) => ({ id: x.id })); }
+    if (body) { sent.push(...body); const add = body.map((r, i) => Object.assign({}, r, { id: 100 + db.length + i, ver: 1 + db.filter((x) => x.site_code === r.site_code && x.partno === r.partno && x.process === r.process).length, created_at: '2026-12-22T01:00:00Z' })); posted.push(...add); db.push(...add); return add; }
     asked.push(String(q)); const eq = (k) => (q.get(k) || '').replace(/^eq\./, ''), ids = (q.get('id') || '').replace(/^in\.\(|\)$/g, '').split(',').filter(Boolean).map(Number), nos = /^in\./.test(q.get('partno') || '') ? q.get('partno') : '';
     return +q.get('offset') ? [] : db.filter((x) => sees.includes(x.site_code) && (!eq('site_code') || x.site_code === eq('site_code')) && (nos ? nos.includes('"' + x.partno + '"') : !eq('partno') || x.partno === eq('partno')) && (!eq('process') || x.process === eq('process')) && (!ids.length || ids.includes(x.id)));
   };
-  return Object.assign(f, { asked, posted });
+  return Object.assign(f, { asked, posted, sent, deleted, db });
 }
 // 匯入畫面放一份讀好的檔案
 const putDoc = (f, file, no) => f.evaluate(([file, no]) => { QcStdImport.state().docs.push({ file, type: 'SIP', state: 'ok', noted: true, procs: ['IQC'], groups: [{ name: 'g', on: true, nos: no, all: [], kind: 'FG' }], doc: { file, docNo: 'D', rev: 'B', model: '', name: 'n', sampling: null, warnings: [], notes: [], items: [{ on: true, no: '', page: '1', fig: null, group: '外觀', name: '新項目', spec: '', unit: '', cls: 'MI', method: 'x', kind: 'qual', samp: '', flags: [], applies: ['g'] }] } }); }, [file, no || 'P-1']);
@@ -203,6 +204,70 @@ async function viewer(browser) {
     ok((await y.menu()) === want && (await q.evaluate(() => getCurrentUserRole())) === 'query', '登入，' + name + '：' + await y.menu()); ok(!y.errors.length, name + ' 頁面錯誤 ' + y.errors.slice(0, 2)); await y.ctx.close();
   }
 }
+// 修改要「修改」以上，刪除要「刪除」以上，都只能動本廠的；系統管理員、虛擬管理員不限。只能看的名單兩個都沒有
+async function editDelete(browser) {
+  const boss = { sysAdmin: true }, virt = { isAdmin: true, site: '__admin__' };
+  await Promise.all([['query', { stdView: true }, '', ''], ['editor', {}, 'SH', ''], ['editor', { stdView: true }, 'SH', ''], ['supervisor', {}, 'SH', 'SH'], ['admin', {}, 'SH', 'SH'], ['admin', boss, 'SF,GT,SH', 'SF,GT,SH'], ['admin', virt, 'SF,GT,SH', 'SF,GT,SH']].map(async ([role, more, edit, del]) => {
+    const db = fakeStds(SITES), x = await open(browser, who(role, Object.assign({ viewSites: ['SF', 'GT'] }, more)), db), p = x.page, f = await x.std(), name = role + JSON.stringify(more), got = { edit: [], del: [] };
+    for (const s of SITES) {
+      await f.click(`tr[data-site="${s}"]`); await f.waitForFunction((s) => document.getElementById('items').innerText.includes(s + ' 的項目'), s);
+      if (await f.isVisible('#btnEdit')) got.edit.push(s); if (await f.isVisible('#btnDel')) got.del.push(s); await f.click('#btnBack');
+    }
+    ok(got.edit.join() === edit, name + ' 可以修改的廠區應該是「' + edit + '」，得到 ' + got.edit); ok(got.del.join() === del, name + ' 可以刪除的廠區應該是「' + del + '」，得到 ' + got.del);
+    // 從主控台直接叫刪除：角色不夠的不會送出
+    const said = await p.evaluate(() => QSF_HOST.deleteStandard(999).then(() => 'deleted', (e) => e.userMessage)); ok(/「刪除」以上/.test(said) && x.writes.some((w) => /^DELETE/.test(w)) === !!del, name + ' 主控台刪除：' + said + ' ' + x.writes);
+    ok(!x.errors.length, name + ' 頁面錯誤 ' + x.errors.slice(0, 2)); await x.ctx.close();
+  }));
+  // 走一次：修改用 QMS 頁面底部的按鈕儲存，再刪掉
+  const db = fakeStds(['SH']), x = await open(browser, who('supervisor'), db), p = x.page, f = await x.std(), bar = () => p.locator('#std-bar button').allInnerTexts();
+  await f.click('tr[data-site="SH"]'); await f.waitForSelector('#btnEdit:not([hidden])'); ok((await bar()).length === 0, '看的時候底部沒有按鈕'); await f.click('#btnEdit'); ok((await bar()).sort().join() === '儲存,取消'.split(',').sort().join() && !(await f.isVisible('#edSave')), '修改中，儲存、取消在底部 ' + await bar());
+  for (const l of ['zh-CN', 'vi', 'th', 'zh-TW']) { await p.evaluate((l) => setLang(l), l); await p.waitForTimeout(80); ok((await bar()).length === 2 && await f.isVisible('[data-k="name"]'), l + ' 換語言還在修改'); }
+  await f.fill('[data-k="name"]', '改過的名稱'); await p.click('#qs-nav-hist'); await p.click('#qs-nav-std'); await p.waitForTimeout(300); ok((await f.inputValue('[data-k="name"]')) === '改過的名稱', '切到別頁再回來，打的字還在'); await x.shot('edit_embed');
+  db.slow = 800; await p.click('#std-bar button >> text="儲存"'); await f.waitForFunction(() => !QcStdPage.state.edit);
+  // 已經存好、清單還在重讀：底部按鈕馬上收起來，這時再按什麼都不會多做
+  const again = await f.evaluate(() => { const was = QcStdPage.state.saving; ['edSave', 'btnEdit', 'btnDel'].forEach((k) => document.getElementById(k).dispatchEvent(new MouseEvent('click'))); return [was, !!QcStdPage.state.edit]; }); ok(again.join() === 'true,false' && (await bar()).length === 0, '重讀清單時不能再按 ' + again); await f.waitForFunction(() => !QcStdPage.state.saving); db.slow = 0; const n = db.posted[0];
+  ok(db.posted.length === 1 && n.site_code === 'SH' && n.based_on === 1 && n.ver === 2 && n.items[0].name === '改過的名稱' && !('id' in db.sent[0]) && !('ver' in db.sent[0]), '存成本廠的新一版，編號和版次由資料庫給 ' + JSON.stringify(db.sent[0]));
+  // 資料庫擋下（例：角色剛被降級）：不會報錯，只是 0 筆
+  db.refuse = true; await f.click('#btnDel'); await f.waitForFunction(() => !QcStdPage.state.saving); ok(/「刪除」以上/.test(await f.innerText('#toast')) && await f.isVisible('#btnDel') && !(await f.isDisabled('#btnDel')), '資料庫擋下時說明原因 ' + await f.innerText('#toast'));
+  db.refuse = false; await f.click('#btnDel'); await f.waitForFunction(() => document.querySelectorAll('#vers .badge').length === 1); ok(db.deleted.length === 1 && db.deleted[0].ver === 2 && /改用 V1/.test(x.said[x.said.length - 1]), '刪掉剛存的那版 ' + x.said.slice(-1));
+  ok(!x.errors.length, '頁面錯誤 ' + x.errors.slice(0, 2)); await x.ctx.close();
+}
+// 網路、同事、換人登入：畫面說的要和實際一樣
+async function editTrouble(browser) {
+  const db = fakeStds(['SH', 'GT']), x = await open(browser, who('supervisor', { viewSites: ['GT'] }), db), p = x.page, f = await x.std(), toast = () => f.innerText('#toast'), idle = () => f.waitForFunction(() => !QcStdPage.state.saving), saveBtn = '#std-bar button >> text="儲存"', name = '[data-k="name"]';
+  await f.click('tr[data-site="SH"]'); await f.waitForSelector('#btnEdit:not([hidden])'); await f.click('#btnEdit'); await f.fill(name, '第一次改');
+  // 存不進去：說的是標準，不是報告；打的字還在
+  db.fail = (m) => m === 'POST'; await p.click(saveBtn); await idle(); ok(/沒有存到。修改的內容還在/.test(await toast()) && (await f.inputValue(name)) === '第一次改', '存檔失敗的說明 ' + await toast()); db.fail = null;
+  // 儲存途中不能再打字，不然打的字會不見
+  db.slow = 500; db.fail = (m) => m === 'GET' && db.sent.length > 0; await p.click(saveBtn); await f.waitForFunction(() => QcStdPage.state.saving); ok(await f.evaluate(() => { const e = document.querySelector('[data-k="name"]'); e.focus(); return !!e.closest('[inert]') && document.activeElement !== e; }), '儲存途中欄位鎖住');
+  // 存好了、清單重讀失敗：畫面還是新的一版，並說讀不到
+  await idle(); db.slow = 0;
+  ok(db.db.length === 4 && /V2/.test(await f.innerText('#vers tr.cur')) && (await f.locator('#vers .badge.on').count()) === 1 && await f.isVisible('#err') && await f.evaluate(() => !document.querySelector('#items').inert), '存好但重讀失敗，畫面是新的一版，看得到錯誤 ' + await f.innerText('#vers'));
+  await f.click('#btnDel'); await idle(); ok(!db.deleted.length && /刪除失敗/.test(await toast()), '讀不到清單就不刪 ' + await toast());
+  db.fail = (m) => m === 'GET' && db.deleted.length > 0; await f.click('#btnDel'); await idle(); ok(db.deleted.length === 1 && (await f.locator('#vers .badge').count()) === 1 && /V1/.test(await f.innerText('#vers tr.cur')), '刪好但重讀失敗，刪掉的那版不再顯示 ' + await f.innerText('#vers'));
+  // 修改中讀不到清單：不叫人重新整理，不然打的字會不見
+  await f.click('#btnEdit'); await f.evaluate(() => QcStdPage.reload()); ok(!(await f.isVisible('#err')), '修改中不顯示「請重新整理」'); await f.click('#edCancel', { force: true }).catch(() => {}); await f.evaluate(() => { const b = document.getElementById('edCancel'); if (QcStdPage.state.edit) b.dispatchEvent(new MouseEvent('click')); }); await f.waitForFunction(() => !document.getElementById('err').hidden); ok(true, '取消後才顯示'); db.fail = null; await f.evaluate(() => QcStdPage.reload());
+  // 存檔前發出、存好後才回來的舊清單，不會蓋掉剛存的
+  await f.click('#btnEdit'); await f.fill(name, '比較快的'); db.slow = 1500; const old = f.evaluate(() => QcStdPage.reload()); await p.waitForTimeout(100); db.slow = 0; await p.click(saveBtn); await f.waitForFunction(() => !QcStdPage.state.edit && !QcStdPage.state.saving); await old; ok(/V2/.test(await f.innerText('#vers tr.cur')) && /比較快的/.test(await f.innerText('#items')), '晚到的舊清單不會蓋掉剛存的 ' + await f.innerText('#vers tr.cur'));
+  await f.click('#btnDel'); await idle();
+  // 同事先刪了：說已經刪掉，不說沒有權限，畫面跟著更新
+  await f.click('#btnEdit'); await f.fill(name, '第二次改'); await p.click(saveBtn); await f.waitForFunction(() => !QcStdPage.state.edit && !QcStdPage.state.saving); ok(!(await f.isVisible('#err')), '讀得到之後錯誤就收起來'); db.db.pop(); x.said.length = 0; await f.click('#btnDel'); await idle(); ok(!x.said.length && /V2 已經被別人刪掉了/.test(await toast()) && (await f.locator('#vers .badge').count()) === 1, '同事先刪了 ' + await toast());
+  // 匯入後刪掉，同一個檔可以再選；沒刪的不會重讀
+  await f.click('#btnBack'); await f.click('#btnStd'); await f.waitForFunction(() => document.body.classList.contains('importing')); await putDoc(f, 'again.pdf', 'P-7'); await f.evaluate(() => { const b = document.getElementById('impSave'); b.disabled = false; b.click(); }); await f.waitForFunction(() => QcStdImport.state().docs.some((d) => d.state === 'saved')); await putDoc(f, 'open.pdf', 'P-8');
+  await f.click('#impFiles tr:has-text("again.pdf")');
+  const files = () => f.evaluate(() => QcStdImport.state().docs.map((d) => d.file).join()); await f.evaluate(() => document.getElementById('impClose').click()); ok((await files()) === 'again.pdf,open.pdf', '兩個檔都在 ' + await files());
+  await f.click('tr[data-key="P-7|IQC"]'); await f.waitForSelector('#btnDel:not([hidden])'); await f.click('#btnDel'); await f.waitForFunction(() => !QcStdPage.state.open && !QcStdPage.state.saving); ok((await files()) === 'open.pdf', '刪掉後那個檔可以再選 ' + await files()); ok(await f.evaluate(() => (QcStdImport.state().cur || {}).file) === 'open.pdf', '匯入畫面停在還沒處理的檔');
+  // 登入逾時後換別人登入：看不到前一個人改到一半的內容；同一個人就留著
+  await f.click('tr[data-site="SH"]'); await f.waitForSelector('#btnEdit:not([hidden])'); await f.click('#btnEdit'); await f.fill(name, '前一個人打的'); await f.evaluate(() => QcStdPage.reload()); ok((await f.inputValue(name)) === '前一個人打的', '同一個人，打的字還在');
+  const late = () => p.evaluate(() => { const s = JSON.parse(sessionStorage.getItem('qms_session')); s.loginAt = new Date(Date.now() - 9 * 3600e3).toISOString(); sessionStorage.setItem('qms_session', JSON.stringify(s)); return checkSessionTimeout(); });
+  const enter = async (nameOf, site_code, qms_role) => { ok(await late() && await p.isVisible('#login-screen'), '逾時，回到登入畫面'); await p.evaluate(([name, site_code, qms_role]) => qmsEnterInternal({ ok: true, token: 'x', refresh: 'y', uid: 'u', mustChange: false, profile: { name, email: name + '@t', site_code, qms_role } }, name + '@t', true), [nameOf, site_code, qms_role]); await p.waitForTimeout(600); };
+  await enter('測試品檢', 'SH', 'supervisor'); ok((await f.inputValue(name)) === '前一個人打的', '逾時後同一個人再登入，打的字還在');
+  await enter('另一個人', 'GT', 'editor'); ok(await f.isVisible('#list') && !(await f.isVisible('#detail')) && (await p.locator('#std-bar button').count()) === 0 && !/前一個人打的/.test(await f.evaluate(() => JSON.stringify(QcStdPage.state.edit))), '換人登入就回到清單');
+  await f.click('tr[data-site="GT"]'); await f.waitForSelector('#btnEdit:not([hidden])'); await f.click('#btnEdit'); await f.fill(name, '又一個人打的'); await enter('檢驗員', 'GT', 'inspector'); ok(!(await p.isVisible('#tab-std')) && await p.isVisible('#main-page') && await p.evaluate(() => document.getElementById('tab-fai').classList.contains('active')) && await f.evaluate(() => !QcStdPage.state.edit), '沒有這一頁的人回到首頁');
+  ok(!x.errors.length, '頁面錯誤 ' + x.errors.slice(0, 2)); await x.ctx.close();
+  // 發布前就開著的 QMS 頁，配上新的管理頁：看得到內容，沒有修改、刪除
+  const y = await open(browser, who('supervisor'), fakeStds(['SH'])); await y.page.evaluate(() => { delete QSF_HOST.canEditStd; delete QSF_HOST.canDeleteStd; }); const g = await y.std(); await g.click('tr[data-site="SH"]'); await g.waitForFunction(() => /SH 的項目/.test(document.getElementById('items').innerText)); ok(!(await g.isVisible('#btnEdit')) && !(await g.isVisible('#btnDel')) && !y.errors.length, '舊的 QMS 頁也看得到內容 ' + y.errors.slice(0, 1)); await y.ctx.close();
+}
 async function noPlant(browser) {
   const db = fakeStds(SITES), x = await open(browser, who('admin', { isAdmin: true, site: '__admin__' }), db), p = x.page, f = await x.std();
   await f.click('#btnStd'); await f.waitForFunction(() => document.body.classList.contains('importing')); await putDoc(f, 'a.pdf'); await f.evaluate(() => { const b = document.getElementById('impSave'); b.disabled = false; b.click(); }); await p.waitForTimeout(200);
@@ -214,7 +279,7 @@ async function noPlant(browser) {
   const browser = await chromium.launch(process.env.BROWSER ? { channel: process.env.BROWSER } : {});
   const run = (f) => f(browser).catch((e) => { fails++; console.log('  CRASH ' + f.name, e.stack); });
   await Promise.all([ordinary, importer, login, admin, bySite].map(run));
-  await run(viewer);
+  await run(viewer); await run(editDelete); await run(editTrouble);
   await browser.close();
   console.log((fails ? 'FAILED ' : 'PASSED ') + (checks - fails) + '/' + checks); process.exit(fails ? 1 : 0);
 })();
