@@ -4,27 +4,35 @@
  *   QcOcr.read(canvas, onProgress, opts) -> [{ s, score, x, y, w, h, rot }]   rot: 0 horizontal, 1 reads bottom to top
  *     opts.rot: false = only horizontal text, 'only' = only turned text;  opts.join: a line cut by a tile edge is read once more as a whole
  *   QcOcr.box(canvas, { x, y, w, h }) -> { s, score }   one known line of text, no searching
+ *
+ * When recognition itself fails (a file of it did not load, it broke while reading) the promise is rejected with an error
+ * that carries ocr: true. That is not the same as a picture without text, which gives an empty list.
  */
 (function (root) {
   'use strict';
-  var TILE = 1088, STEP = 896, ready = null;
+  var TILE = 1088, STEP = 896, ready = null, broke = 0;   // broke: how often it failed on this page
 
   function load(base) {
     if (ready) return ready;
     var dir = new URL((base || 'vendor/ocr/'), document.baseURI).href;
-    ready = import(dir + 'ort.wasm.min.mjs').then(function (ort) {
+    // the runtime remembers that it failed and never starts again: the next try takes a fresh one, under another address
+    ready = import(dir + 'ort.wasm.min.mjs' + (broke ? '?r=' + broke : '')).then(function (ort) {
       ort.env.wasm.wasmPaths = dir; ort.env.wasm.numThreads = 1; ort.env.wasm.proxy = true;   // keeps the page responsive
       ort.env.logLevel = 'error';
       var get = function (f) { return fetch(dir + f).then(function (r) { if (!r.ok) throw new Error(f + ' ' + r.status); return r.arrayBuffer(); }); };
-      return Promise.all([get('det.onnx'), get('rec.onnx'), fetch(dir + 'keys.txt').then(function (r) { return r.text(); })]).then(function (f) {
+      return Promise.all([get('det.onnx'), get('rec.onnx'), get('keys.txt')]).then(function (f) {
         return ort.InferenceSession.create(new Uint8Array(f[0])).then(function (det) {
           // the model carries a few constants no step uses; the runtime says so once for each, at a level the page would show
-          return ort.InferenceSession.create(new Uint8Array(f[1]), { logSeverityLevel: 3 }).then(function (rec) { return { ort: ort, det: det, rec: rec, keys: [''].concat(f[2].split(/\r?\n/), [' ']) }; });
+          return ort.InferenceSession.create(new Uint8Array(f[1]), { logSeverityLevel: 3 }).then(function (rec) { return { ort: ort, det: det, rec: rec, keys: [''].concat(new TextDecoder().decode(f[2]).split(/\r?\n/), [' ']) }; });
         });
       });
-    });
-    ready.catch(function () { ready = null; });
+    }).catch(failed);
     return ready;
+  }
+  function failed(e) {
+    if (e && e.ocr) throw e;   // told already
+    ready = null; broke++;
+    var x = new Error('text recognition failed: ' + ((e && (e.message || e.type)) || e)); x.ocr = true; x.cause = e; throw x;
   }
   function canvas(w, h) { var c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
   function rotated(src) { var c = canvas(src.height, src.width), g = c.getContext('2d'); g.translate(src.height, 0); g.rotate(Math.PI / 2); g.drawImage(src, 0, 0); return c; }
@@ -143,7 +151,7 @@
           }).then(function () { step++; if (onProgress) onProgress(step / jobs.length); });
         });
       }, Promise.resolve()).then(function () { return opts.join ? whole(m, out, imgs, src) : null; });
-    }).then(function () { return out; });
+    }).then(function () { return out; }).catch(failed);
   }
   /* A line longer than the overlap of two tiles is cut in both: the pieces of one line are read again as one box of the whole picture. */
   function whole(m, out, imgs, src) {
@@ -174,6 +182,6 @@
       });
     }, Promise.resolve());
   }
-  function box(src, b) { return load().then(function (m) { return recognise(m, src, b); }); }
+  function box(src, b) { return load().then(function (m) { return recognise(m, src, b); }).catch(failed); }
   root.QcOcr = { read: read, load: load, box: box };
 })(window);
