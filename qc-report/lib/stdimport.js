@@ -41,10 +41,15 @@
   /* First look at every file, SIPs included, then the drawings: only then it is known which parts have no SIP. */
   function run() {
     busy = true; soon();
-    var each = function (list, fn) { return list.reduce(function (p, d) { return p.then(function () { return fn(d); }).catch(function (e) { console.error(d.file, e); d.state = 'fail'; d.error = String(e.message || e); }).then(soon); }, Promise.resolve()); };
+    var each = function (list, fn) { return list.reduce(function (p, d) { return p.then(function () { return fn(d); }).catch(function (e) { console.error(d.file, e); d.state = 'fail'; d.error = String((e && e.message) || e); d.why = e && e.ocr ? 'impOcrFail' : ''; if (d.why) d.type = ''; }).then(soon); }, Promise.resolve()); };   // why: a reason the user can act on, in the language of the screen. What kind of file it is stays open then
     return each(docs.filter(function (d) { return d.state === 'wait'; }), look).then(function () {
       return each(docs.filter(function (d) { return d.state === 'drawing'; }), function (d) { return covered(d, /SIP|XLSX/).then(function (by) { if (by && !d.force) { d.state = 'skip'; d.by = by; return; } return readDrawing(d); }); });
     }).then(function () { return Promise.all(docs.filter(function (d) { return d.state === 'ok' && d.type !== 'XLSX' && !d.noted; }).map(noteSystem)); }).catch(function (e) { console.error(e); }).then(function () { busy = false; if (want !== site) toWant(); if (docs.some(function (d) { return d.state === 'wait' || d.state === 'drawing' || (d.state === 'ok' && d.type !== 'XLSX' && !d.noted); })) return run(); if (!cur) cur = docs.filter(function (d) { return d.doc; })[0] || null; draw(); });
+  }
+  /* A file that failed is read once more from the beginning: nothing of the first try is kept. */
+  function again(d) {
+    ['error', 'why', 'nos', 'hasText', 'texts', 'raw', 'scan'].forEach(function (k) { delete d[k]; });
+    d.type = ''; d.pct = 0; d.state = 'wait'; if (!busy) run(); draw();
   }
   function look(d) {
     d.state = 'read'; soon();
@@ -53,6 +58,8 @@
       if (QcStandard.isReport(rows)) { d.type = 'REC'; d.state = 'refused'; return; }
       d.type = 'XLSX'; done(d, fromXlsx(rows, d.file, d.blob.lastModified));
     });
+    // without the program for pictures nobody could tell a scanned SIP from a drawing, or what a text lacks
+    if (!window.QcScan || !window.QcOcr) return Promise.reject(Object.assign(new Error('lib/scan.js or lib/ocr.js did not load'), { ocr: true }));
     return Promise.all([loadPdf(), d.blob.arrayBuffer()]).then(function (r) {
       var P = r[0].P;
       return P.getDocument({ data: new Uint8Array(r[1]), cMapUrl: r[0].dir + 'cmaps/', cMapPacked: true, useSystemFonts: true, isEvalSupported: false }).promise.then(function (pdf) {
@@ -65,9 +72,10 @@
           var drawing = function () { d.type = 'DWG'; d.nos = QcDrawing.fromName(d.file).nos; d.hasText = pages[0].texts.length > 60; d.texts = pages[0].texts; d.state = 'drawing'; d.pct = 0; };
           // no text, or text without the lines of a form: a scan. A scanned SIP is read from its picture; anything else is a drawing.
           var bare = pages.every(function (x) { return x.texts.length < 12; }) || pages[0].v.length + pages[0].hl.length < 20;
-          if (!bare || !window.QcScan) return drawing();
+          if (!bare) return drawing();
           d.state = 'ocr'; d.pct = 0; soon();
-          return scanTurn(d, pdf).catch(function (e) { console.error(d.file, e); return -1; }).then(function (turn) {
+          // recognition that fails says nothing about the file: it ends as failed (see each), never as a drawing (2026-12-25)
+          return scanTurn(d, pdf).then(function (turn) {
             if (turn < 0) return drawing();
             return readScan(d, pdf, turn).then(function (seen) {
               if (!QcSip.isSip(seen)) return drawing();
@@ -117,20 +125,23 @@
   function readSip(d, pdf, pages) {
     // a list of gaps whose numbers are pictures is read as a whole further on: it is left alone here
     var skip = {}; QcSip.parse(pages, d.file).unread.forEach(function (u) { if (u.kind === 'gap') (skip[u.page] = skip[u.page] || []).push(u.box); });
-    return drawnText(d, pdf, pages, skip).then(function () { return readRest(d, pdf, pages); });
+    return drawnText(d, pdf, pages, skip).then(function (lost) {
+      return readRest(d, pdf, pages).then(function (doc) { if (lost.length) doc.warnings.push({ k: 'drawnUnread', page: lost.join(', ') }); return doc; });
+    });
   }
   /* Writing that the file holds as a drawing ("8kgf" behind "螺絲強度≥", a part number in outlined letters) is not in its
    * text. Each page is drawn once; ink in the cells of the form where no text stands is read by recognition and joins the
-   * texts of the page, marked. A file where recognition cannot run is read as before. */
+   * texts of the page, marked. Where that fails the text of the page still stands and the other pages are read; the pages
+   * that may lack something are handed back (1, 2, ...), so that the screen names them. */
   function drawnText(d, pdf, pages, skip) {
-    if (!window.QcScan || !QcScan.untexted) return Promise.resolve();
-    var K = 3;
+    var K = 3, lost = [];
     return pages.reduce(function (p, pg, k) {
+      var boxes = null;
       return p.then(function () { return pdf.getPage(k + 1); }).then(function (page) {
         var vp = page.getViewport({ scale: 2 * K, rotation: pg.rotation }), c = document.createElement('canvas'); c.width = Math.round(vp.width); c.height = Math.round(vp.height);
         var g = c.getContext('2d', { willReadFrequently: true });
         return page.render({ canvasContext: g, viewport: vp }).promise.then(function () {
-          var boxes = QcScan.untexted(pg, g.getImageData(0, 0, c.width, c.height), K, skip[k] || []);
+          boxes = QcScan.untexted(pg, g.getImageData(0, 0, c.width, c.height), K, skip[k] || []);
           if (boxes.length) { d.state = 'ocr'; d.pct = k / pages.length; draw(true); }
           // m: white paper left and right of the piece. A sign that touches the edge of what is read can get lost
           function cut(b, m) {
@@ -154,8 +165,8 @@
             if (gp && sp && (gp.drawn || sp.drawn)) return read(boxes.filter(function (b) { return b.narrow && b.t > gp.cy && b.r < gp.x; }).slice(0, 40));
           });
         });
-      });
-    }, Promise.resolve()).catch(function (e) { console.error(d.file, e); });
+      }).catch(function (e) { console.error(d.file, e); if (!boxes || boxes.length) lost.push(k + 1); });
+    }, Promise.resolve()).then(function () { return lost; });
   }
   function readRest(d, pdf, pages) {
     var doc = QcSip.parse(pages, d.file), byPage = {}, K = 3;
@@ -507,7 +518,8 @@
         el('td', { class: 'txt', text: d.file }), el('td', { class: 'txt', text: d.type ? t('impType' + d.type) : '' }),
         el('td', { class: 'txt', text: d.groups ? d.groups.filter(function (g) { return g.on; }).map(function (g) { return g.nos; }).join(', ') : (d.nos || []).join(', ') }), el('td', { class: 'txt', text: d.doc ? d.doc.rev : '' }),
         el('td', { class: 'num', text: d.doc ? String(n.length) : '' }), el('td', { class: 'num', text: d.doc ? String(n.filter(function (i) { return flagsOf(i).length; }).length) : '' }),
-        el('td', { class: 'txt' }, [st, d.state === 'skip' ? el('span', { class: 'muted', text: '（' + d.by + '）' }) : null, d.error ? el('span', { class: 'muted', text: ' ' + d.error }) : null,
+        el('td', { class: 'txt' }, [st, d.state === 'skip' ? el('span', { class: 'muted', text: '（' + d.by + '）' }) : null, d.error ? el('span', { class: 'muted', text: ' ' + (d.why ? t(d.why) : d.error) + ' ' }) : null,
+          d.state === 'fail' ? el('button', { type: 'button', class: 'btn sm', text: t('impAgain'), 'data-again': d.file, onclick: function (e) { e.stopPropagation(); again(d); } }) : null,
           d.state === 'skip' ? el('button', { type: 'button', class: 'btn sm', text: t('impForce'), 'data-force': d.file, onclick: function (e) { e.stopPropagation(); d.force = true; d.state = 'drawing'; if (!busy) run(); draw(); } }) : null,
           d.saved ? el('div', { class: 'muted', text: d.saved.join('　') }) : null])]);
       return tr;
@@ -587,7 +599,7 @@
     }
     function drawHint(w) {
       // a list that could not be read is known by its place in the file, the items by the page number printed on the sheet
-      var pages = w.page && !/^(revDiffers|hasSystem)$/.test(w.k) ? String(w.page).split(/,\s*/).map(function (x) { var f = w.k === 'gapUnread' && (doc.figs || []).filter(function (y) { return y.pi === +x - 1; })[0]; return { text: f ? f.page : x, page: f ? f.page : x.split(' ')[0] }; }) : [];
+      var pages = w.page && !/^(revDiffers|hasSystem)$/.test(w.k) ? String(w.page).split(/,\s*/).map(function (x) { var f = /^(gap|drawn)Unread$/.test(w.k) && (doc.figs || []).filter(function (y) { return y.pi === +x - 1; })[0]; return { text: f ? f.page : x, page: f ? f.page : x.split(' ')[0] }; }) : [];
       var to = pages.length ? pages.map(function (x) { return spot(w, x.page); }) : [spot(w)], head = to.filter(Boolean)[0];
       function link(text, s) { return s ? el('button', { type: 'button', class: 'link', text: text, onclick: function () { go(s); } }) : el('span', { text: text }); }
       var kids = [link(t('impW_' + w.k), head)];
@@ -870,7 +882,8 @@
       dlg.addEventListener('mouseup', function (e) { if (onMark && Math.abs(e.clientX - onMark[0]) < 4 && Math.abs(e.clientY - onMark[1]) < 4) window.getSelection().removeAllRanges(); onMark = null; }, true);
       ['mousedown', 'click'].forEach(function (k) { dlg.addEventListener(k, function (e) { if (jumped && e.detail > 1) { e.preventDefault(); e.stopPropagation(); } }, true); });
     }
-    if (docs.length && docs.every(function (d) { return d.state === 'saved' || d.state === 'skip' || d.state === 'refused' || d.state === 'fail'; })) { docs = []; cur = null; }
+    // opened again: what is finished goes. A change of language only draws anew, a file that failed is still there to be read again
+    if (dlg.hidden && docs.length && docs.every(function (d) { return d.state === 'saved' || d.state === 'skip' || d.state === 'refused' || d.state === 'fail'; })) { docs = []; cur = null; }
     var S = A.sites && A.sites();   // files still open keep the plant they were read for
     if (!S) site = ''; else if (!S.pick || (dlg.hidden && !docs.length) || S.list.indexOf(site) < 0) site = S.own;   // not hidden: only the language changed
     if (!busy || !docs.length) want = site;

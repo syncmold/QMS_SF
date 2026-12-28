@@ -53,7 +53,9 @@
   #imp .imprep { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; margin: 8px 0; } #imp .partnos { width: 320px; max-width: 100%; padding: 5px 8px; border: 1px solid var(--input-b); background: var(--input); border-radius: 4px; }
   #imp .bad { color: #b91c1c; font-weight: 600; } #imp .good { font-weight: 600; } #imp .note { padding: 3px 0; border-bottom: 1px dotted var(--line); } #imp .note .btn { margin-left: 8px; }
   #imp td input { width: 100%; min-width: 64px; padding: 5px 6px; border: 1px solid var(--input-b); background: var(--input); border-radius: 4px; } #imp input.num:placeholder-shown { text-align: left; }
-  #impFiles { overflow-x: auto; } #impFiles td:nth-child(2) { white-space: nowrap; }
+  /* fixed widths: what a file says of itself (42%, 請確認, why it failed) never moves the columns; every row is as high as one with a button; a part number stands in one piece */
+  #impFiles { overflow-x: auto; } #impFiles table { table-layout: fixed; } #impFiles th { white-space: normal; } #impFiles td { height: 34px; overflow-wrap: anywhere; }
+  #impFiles th:nth-child(2), #impFiles th:nth-child(4) { width: 8%; } #impFiles th:nth-child(3) { width: 160px; } #impFiles th:nth-child(5), #impFiles th:nth-child(6) { width: 6%; } #impFiles th:nth-child(7) { width: 36%; }
   /* every column on the screen, no sideways scroll: fixed widths, the item and the text of the document share what is left, long texts wrap */
   #imp .impItems { font-size: 12.5px; table-layout: fixed; min-width: 880px; } #imp .impItems th { white-space: normal; } #imp .impItems th, #imp .impItems td { padding: 5px; overflow-wrap: anywhere; }
   #imp .impItems .c-on { width: 28px; } #imp .impItems .c-impBalloon { width: 48px; } #imp .impItems th.c-impSpec { width: 16%; } #imp .impItems .c-lsl, #imp .impItems .c-usl { width: 74px; } #imp .impItems .c-unit { width: 46px; } #imp .impItems .c-impGauge { width: 90px; }
