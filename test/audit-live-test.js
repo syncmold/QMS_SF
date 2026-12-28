@@ -1,5 +1,6 @@
 /*
  * 稽核紀錄實測：真的登入本機資料庫。主管在畫面上匯入一個檔，修改、刪除，再由系統管理員在稽核紀錄看到、打開原檔；其他人問紀錄、讀原檔、改紀錄都要被擋。
+ * 再由品檢填一張報告（中途換料號）送出，主管改值、再送出、刪除，逐筆對照稽核紀錄。
  * 會寫入本機資料庫（自己的假料號）。紀錄上了鎖，所以跑完會留在稽核紀錄裡；要清就 bash test/local.sh reset。
  *   先跑 bash test/local.sh（網頁在別的埠時設 QMS_BASE），再 NODE_PATH=<有 playwright 的 node_modules> [BROWSER=msedge] [SHOTS=<資料夾>] QMS_TEST_PW=<.env.local 裡的值> node test/audit-live-test.js
  */
@@ -9,6 +10,8 @@ const PW = process.env.QMS_TEST_PW, base = process.env.QMS_BASE || 'http://local
 if (!PW) { console.error('請設定 QMS_TEST_PW'); process.exit(2); }
 let fails = 0, checks = 0;
 function ok(c, m) { checks++; if (!c) { fails++; console.log('  FAIL ' + m); } }
+const eq = (got, want, m) => ok(JSON.stringify(got) === JSON.stringify(want), m + '：得到 ' + JSON.stringify(got) + '，應為 ' + JSON.stringify(want));
+const SAY = require('../qc-report/lib/i18n.js').S;
 const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
 
 (async () => {
@@ -72,6 +75,42 @@ const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
     await g.click('#back'); await g.selectOption('#fAct', 'delete'); await list(); await g.click('#std tbody .link'); await g.waitForSelector('#fOpen'); await shot('deleted');
     ok(/刪除前的內容/.test(await g.innerText('#detail')) && (await g.$$('#items tbody tr')).length === 1 && (await g.innerText('[data-k="logState"] b')) === '已刪除', '刪掉的也看得到內容');
     const [tab] = await Promise.all([page.context().waitForEvent('page'), g.click('#fOpen')]); await tab.waitForURL(/^blob:/); ok(/^blob:/.test(tab.url()), '在新分頁打開 PDF ' + tab.url()); const got = await page.evaluate((h) => QLOG_HOST.srcGet(h).then((b) => [...new Uint8Array(b)]), sha(pdf)); ok(Buffer.from(got).equals(pdf), 'PDF 內容一模一樣');
+
+    console.log('• 檢驗報告：品檢填到一半換料號、送出；主管改、再送出、刪除');
+    const from = ((await call(admin, 'GET', '/rest/v1/qms_sf_audit?select=id&order=id.desc&limit=1')).j[0] || { id: 0 }).id;   // 單號刪掉會再發給下一張，只看這一輪新增的
+    const form = async (pg) => { await pg.waitForFunction(() => { const x = document.getElementById('sf-frame'); return x && x.contentWindow.QcApp && x.contentWindow.QcApp.state.r; }); return (await pg.$('#sf-frame')).contentFrame(); };
+    const put = async (fr, path, v) => { await fr.fill('[data-path="' + path + '"]', v); await fr.dispatchEvent('[data-path="' + path + '"]', 'change'); await fr.waitForTimeout(60); }, loaded = async (fr) => { await fr.waitForTimeout(150); await fr.waitForFunction(() => !QcApp.state.stdLoading && QcApp.state.r.items.length); };
+    const send = async (pg, fr) => { const left = await fr.evaluate(() => { QcApp.refresh(); return QcApp.state.issues.map((x) => x.path + ' ' + x.msg); }); ok(!left.length, '可以送出 ' + left.slice(0, 5)); await pg.click('#sf-btnSubmit'); await fr.waitForFunction(() => !QcApp.state.saving && QcApp.state.r.status === 'submitted'); };
+    const toForm = async (pg) => { await pg.waitForFunction(() => SF.ready && getComputedStyle(document.getElementById('tab-fai')).display === 'none'); await pg.click('#qs-nav-fai'); await pg.waitForSelector('#sf-frame', { state: 'visible' }); };
+    const pq = await enter('sf.qc@test.local'); await toForm(pq); await pq.evaluate(() => setProcess('OQC'));   // 首頁出來以後才點
+    await pq.waitForSelector('#sf-frame', { state: 'visible' }); const e = await form(pq); await e.waitForFunction(() => QcApp.state.process === 'OQC'); await e.evaluate(() => QcApp.newReport());
+    const mid = (fr) => fr.evaluate(() => { const i = QcApp.state.r.items.find((x) => x.kind === 'quant' && x.lsl != null && x.usl != null && x.usl > x.lsl); return { seq: i.seq, name: i.name, a: String(+((i.lsl + i.usl) / 2).toFixed(i.decimals)), b: i.usl.toFixed(i.decimals) }; });
+    await put(e, 'header.partNo', 'SAS.0991002.11GN'); await loaded(e); const partA = await e.evaluate(() => QcApp.state.r.part), A = await mid(e); await put(e, 'quant.' + A.seq + '.values.0', A.a); await put(e, 'quant.' + A.seq + '.values.0', A.b);
+    await put(e, 'header.partNo', 'SAS.0991002.12GN'); await loaded(e); const partB = await e.evaluate(() => QcApp.state.r.part), B = await mid(e), BQ = await e.evaluate(() => { const i = QcApp.state.r.items.find((x) => x.kind === 'qual'); return { seq: i.seq, name: i.name }; });
+    await e.evaluate(() => {   // 其他欄位直接填進報告，再由畫面送出（同 sf-report-test.js）
+      const r = QcApp.state.r, u = QcApp.state.user, T = QcTemplates.T[r.process], ch = (p, v) => QcReport.change(r, p, v, u, '');
+      r.items.forEach((it) => { if (it.kind === 'qual') ch('qual.' + it.seq + '.result', 'pass'); else r.quant[it.seq].values.forEach((x, i) => ch('quant.' + it.seq + '.values.' + i, String(it.lsl != null && it.usl != null ? +((it.lsl + it.usl) / 2).toFixed(it.decimals) : it.lsl != null ? it.lsl : it.usl))); });
+      T.blocks.forEach((b) => (Array.isArray(b.rows) ? b.rows : []).forEach((w) => { const v = b.kind === 'okng' ? 'ok' : b.kind === 'okng-ref' ? (w.yesno ? 'yes' : 'ok') : ''; if (v) ch('blocks.' + b.k + '.' + w.k, v); }));
+      T.header.forEach((f) => { if (f.req && !r.header[f.k] && f.k !== 'result') ch('header.' + f.k, f.t === 'int' ? '500' : f.t === 'date' ? QcReport.today() : f.t === 'enum' ? QcTemplates.optValue(f.opts, 0) : 'T-' + f.k); });
+      QcApp.render(); if (!r.header.result) { ch('header.result', 'pass'); QcApp.render(); }
+    });
+    await send(pq, e); const rk = await e.evaluate(() => QcApp.state.recordKey), no = await e.evaluate(() => QcApp.state.r.header.archiveNo);
+    const pl = await enter('sf.lead@test.local'); await toForm(pl); await pl.waitForFunction((k) => { try { return !!JSON.parse(localStorage.getItem(k)).dbId; } catch (x) { return false; } }, rk); await pl.evaluate((k) => editRecord(k), rk); const h = await form(pl); await h.waitForSelector('#reasonDlg[open]'); await h.fill('#reasonTxt', '複核更正'); await h.click('#reasonOk'); await h.waitForFunction(() => QcApp.state.r.status === 'amending');
+    await put(h, 'quant.' + B.seq + '.values.0', B.b);
+    const FX = await h.evaluate(() => { const w = QcTemplates.blockOf('OQC', 'appear').rows.find((x) => QcApp.state.r.auto['appear.' + x.k] !== 1); return { k: w.k, l: w.l.tw }; });   // 標準裡沒有對應項目的固定檢查
+    await h.click('[data-path="blocks.appear.' + FX.k + '"] button[data-v="ng"]'); await put(h, 'blocks.gp.gpRef', 'RPT-7');
+    await h.evaluate((q) => { const r = QcApp.state.r, u = QcApp.state.user; QcReport.change(r, 'qual.' + q + '.result', 'fail', u, QcApp.state.reason); QcReport.change(r, 'qual.' + q + '.ngQty', '2', u, QcApp.state.reason); QcReport.change(r, 'qual.' + q + '.codes', [0, 2], u, QcApp.state.reason); QcReport.change(r, 'header.result', 'reject', u, QcApp.state.reason); QcApp.render(); }, BQ.seq);
+    await send(pl, h);
+    await page.bringToFront(); await g.click('#back'); await g.click('[data-tab="reports"]'); await g.click('#fClear').catch(() => {}); await g.fill('#fPart', 'SAS.0991002.12GN');
+    const reps = async () => { await g.evaluate(() => QcLogPage.reload()); await g.waitForTimeout(500); return g.evaluate(([no, from]) => [...document.querySelectorAll('#rep tbody tr')].filter((t, n) => QcLogPage.state.data.rows[n].id > from).map((t) => [...t.cells].map((c) => c.innerText.replace(/\s+/g, ' ').trim())).filter((c) => c[4].split(' ')[0] === no).map((c) => [c[1], c[2], c[6], c[7], c[8], c[9], c[10]].join('|')), [no, from]); };
+    const QC = '蘇州品檢(測試)', LD = '蘇州主管(測試)', W = '複核更正', line = (s) => s.replace(/\s+/g, ' ').trim(), want = [
+      ['送出', LD, 'r1', '狀態', '草稿', '已送出', W], ['修改', LD, 'r0', '狀態', '已送出', '修改中', W],
+      ['修改', LD, 'r0', line(B.name) + ' 第 1 個讀數', B.a, B.b, W], ['修改', LD, 'r0', FX.l + ' 外觀檢驗', 'OK', 'NG', W], ['修改', LD, 'r0', 'GP判定 報告編號 其他檢驗', '', 'RPT-7', W],
+      ['修改', LD, 'r0', line(BQ.name) + ' 檢驗結果', 'OK', 'NG', W], ['修改', LD, 'r0', line(BQ.name) + ' ' + SAY.ngCount[0], '', '2', W], ['修改', LD, 'r0', line(BQ.name) + ' 不良代碼', '', '1. 毛邊、3. 缺料', W], ['修改', LD, 'r0', '判定', '合格', '批退', W],
+      ['送出', QC, 'r0', '狀態', '草稿', '已送出', ''], ['修改', QC, 'r0', '檢驗標準', line(partA), line(partB), ''], ['修改', QC, 'r0', '料號', 'SAS.0991002.11GN', 'SAS.0991002.12GN', ''], ['修改', QC, 'r0', '第 ' + A.seq + ' 項 第 1 個讀數', A.a, A.b, '']].map((x) => x.join('|'));
+    let G = await reps(); await shot('report'); ok(!want.filter((x) => !G.includes(x)).length, '做過的每一件事都在紀錄裡，字也對；少了 ' + JSON.stringify(want.filter((x) => !G.includes(x)))); ok(!G.some((x) => /\b(header|blocks|sampling|qual|quant)\./.test(x)), '沒有露出代碼');
+    ok(!(await call(lead, 'GET', '/rest/v1/qms_fai_records?form_no=eq.' + no + '&select=header')).j.some((x) => x.header.sf.audit), '報告本身不帶紀錄'); await pl.evaluate((k) => deleteRecord(k), rk); for (let i = 0; i < 40 && (await call(lead, 'GET', '/rest/v1/qms_fai_records?form_no=eq.' + no + '&select=id')).j.length; i++) await pl.waitForTimeout(100);
+    const was = G; G = await reps(); await shot('report_deleted'); eq(G, ['刪除|' + LD + '|r1|整張報告|||'].concat(was), '刪掉以後多一筆刪除，之前的一筆不少、名稱還在');
   } catch (e) { fails++; console.log('  CRASH', e.stack.slice(0, 900)); }
   await browser.close(); ok(!errors.length, '頁面錯誤：' + errors.slice(0, 3).join(' | '));
   await call(lead, 'DELETE', '/rest/v1/qms_sf_standards?partno=eq.' + NO);

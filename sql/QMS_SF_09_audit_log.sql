@@ -25,7 +25,12 @@ alter table public.qms_sf_standards add column if not exists made_from integer c
 alter table public.qms_sf_standards add column if not exists created_uid uuid;                          -- 登入帳號；created_by 只有姓名，同名分不出來
 alter table public.qms_sf_standards_deleted add column if not exists deleted_uid uuid;
 create index if not exists qms_sf_standards_deleted_id on public.qms_sf_standards_deleted (id);
-update public.qms_sf_standards set made_from = based_on where made_from is null and based_on is not null;   -- 這支之前改過的
+do $$
+begin   -- 這支之前改過的：只在第一次跑的時候補，之後表已經上鎖，made_from 由下面的觸發器寫
+  if not exists (select 1 from pg_trigger where tgrelid = 'public.qms_sf_standards'::regclass and tgname = 'qms_sf_lock') then
+    update public.qms_sf_standards set made_from = based_on where made_from is null and based_on is not null;
+  end if;
+end $$;
 
 -- 名字裡的 a 讓它排在 qms_sf_standards_zz_ver（QMS_SF_08，會改寫 based_on）前面
 create or replace function public.qms_sf_standards_origin() returns trigger
@@ -66,14 +71,16 @@ drop trigger if exists qms_sf_standards_deleted_uid on public.qms_sf_standards_d
 create trigger qms_sf_standards_deleted_uid before insert on public.qms_sf_standards_deleted
   for each row execute function public.qms_sf_standards_deleted_uid();
 
--- ── 刪除檢驗報告也記一筆（從這支上線後開始）：誰、什麼時候、哪一張。報告的內容不留 ──
+-- ── 刪除檢驗報告也記一筆（從這支上線後開始）：誰、什麼時候、哪一張。報告的內容不留，只留項目名稱，它以前的改值紀錄才看得懂 ──
 create or replace function public.qms_sf_report_deleted() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
   insert into public.qms_sf_audit (record_id, local_key, form_no, site_code, entry, saved_by)
     values (old.id, old.local_key, old.form_no, old.site_code,
       jsonb_build_object('at', to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'), 'user', coalesce(public.qms_sf_my_name(), ''), 'path', 'deleted',
-        'old', coalesce(old.header #>> '{sf,status}', ''), 'val', '', 'rev', old.header #> '{sf,revision}', 'reason', '', 'partno', coalesce(old.partno, '')), auth.uid())
+        'old', coalesce(old.header #>> '{sf,status}', ''), 'val', '', 'rev', old.header #> '{sf,revision}', 'reason', '', 'partno', coalesce(old.partno, ''),
+        'items', (select coalesce(jsonb_object_agg(coalesce(i.v->>0, i.v->>'seq'), coalesce(i.v->>2, i.v->>'name')), '{}')
+          from jsonb_array_elements(case when jsonb_typeof(old.header #> '{sf,items}') = 'array' then old.header #> '{sf,items}' else '[]'::jsonb end) i(v) where coalesce(i.v->>0, i.v->>'seq') is not null)), auth.uid())
     on conflict do nothing;
   return null;
 end $$;
@@ -219,10 +226,13 @@ begin
       'sites', (select coalesce(jsonb_agg(distinct site_code), '[]') from e where site_code <> ''),
       'rows', (select coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'act', p.act, 'at', p.at, 'saved_at', p.saved_at, 'who', p.who, 'typed', case when p.typed <> '' and p.typed <> p.who then p.typed end, 'site_code', p.site_code,
           'form_no', p.form_no, 'partno', p.partno, 'gone', p.gone, 'rev', p.entry->'rev', 'path', p.path, 'old', p.entry->'old', 'val', p.entry->'val', 'reason', p.entry->>'reason',
-          -- 項目名稱：報告裡的項目是 [序號, 類別, 名稱, …]（qc-report/lib/report.js 的 ITEM_KEYS），更早的是物件
-          'item', case when p.path ~ '^(qual|quant)\.\d+\.' then (select coalesce(i.v->>2, i.v->>'name') from public.qms_fai_records r
+          -- 項目名稱：報告裡的項目是 [序號, 類別, 名稱, …]（qc-report/lib/report.js 的 ITEM_KEYS），更早的是物件。
+          -- 後來換過檢驗標準的，報告裡已經是別的項目：不配名稱，網頁只寫第幾項
+          'item', case when p.path ~ '^(qual|quant)\.\d+\.' and not exists (select 1 from public.qms_sf_audit g where g.record_id = p.record_id and g.id > p.id and g.entry->>'path' = 'standard') then coalesce((
+              select coalesce(i.v->>2, i.v->>'name') from public.qms_fai_records r
               cross join lateral jsonb_array_elements(case when jsonb_typeof(r.header #> '{sf,items}') = 'array' then r.header #> '{sf,items}' else '[]'::jsonb end) i(v)
-              where r.id = p.record_id and coalesce(i.v->>0, i.v->>'seq') = split_part(p.path, '.', 2) limit 1) end)
+              where r.id = p.record_id and coalesce(i.v->>0, i.v->>'seq') = split_part(p.path, '.', 2) limit 1),
+              (select g.entry->'items'->>split_part(p.path, '.', 2) from public.qms_sf_audit g where g.record_id = p.record_id and g.entry->>'path' = 'deleted' limit 1)) end)
           order by p.at desc, p.id desc), '[]') from page p)));
 end $$;
 

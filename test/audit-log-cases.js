@@ -70,7 +70,8 @@ module.exports = async ({ db, as, ok, WHO, ALL, SYS, NOTSYS, IMPORT, uid, wipe, 
     if (t !== 'qms_sf_standards') ok(/sf-log:locked/.test(await fails(`delete from ${t}`)), t + ' 用 SQL 刪不了');
     ok(/sf-log:locked|permission denied/.test(await fails(`begin; set local role service_role; update ${t} set ${set}; commit`)), t + ' 後端金鑰也改不了');
   }
-  await db.exec(read('sql/QMS_SF_09_audit_log.sql')); ok(/sf-log:locked/.test(await fails("update qms_sf_audit set form_no='x'")), '鎖著的時候可以重跑這支，跑完還是鎖著');
+  await add('editor', { partno: 'LOOSE' }); await add('editor', { partno: 'LOOSE', based_on: 1 }); await unlocked('qms_sf_standards', "update qms_sf_standards set made_from = null where partno = 'LOOSE'");   // 有 based_on、沒有 made_from 的標準，重跑時不能撞到自己的鎖
+  const again = await fails(read('sql/QMS_SF_09_audit_log.sql')); ok(!again, '重跑這支不會失敗 ' + again); ok(/sf-log:locked/.test(await fails("update qms_sf_audit set form_no='x'")), '鎖著的時候可以重跑這支，跑完還是鎖著');
   await db.exec('delete from qms_fai_records'); await unlocked('qms_sf_audit', 'delete from qms_sf_audit');
 
   console.log('• 稽核紀錄：檢驗報告');
@@ -81,6 +82,15 @@ module.exports = async ({ db, as, ok, WHO, ALL, SYS, NOTSYS, IMPORT, uid, wipe, 
   ok(L.rows.every((x) => Date.parse(x.at) <= Date.parse('2027-01-05T09:00:00Z')), '亂寫或超前的時間改用存檔時間 ' + L.rows.map((x) => x.at)); const q = L.rows.find((x) => /^quant/.test(x.path)); ok(q.item === '② 孔距' && q.typed === '別人' && q.act === 'edit' && q.old === 1.5 && q.reason === '抄錯', '項目名稱、報告上寫的人 ' + JSON.stringify(q)); ok(L.rows.find((x) => x.path === 'status').act === 'send', '送出');
   await as('supervisor', 'delete from qms_fai_records where id=$1', [rec], true); await as('supervisor', "delete from qms_fai_records where form_no='FQC-1'", [], true);
   L = await ask(REPS); r = L.rows.filter((x) => x.act === 'delete'); ok(L.total === 6 && r.length === 1 && r[0].who === 'supervisor' && r[0].partno === 'P-77' && r[0].form_no === 'FQC-1' && r[0].gone, '刪報告記一筆，刪了還查得到料號 ' + JSON.stringify(r)); ok(L.rows.every((x) => x.partno === 'P-77'), '報告刪了，之前的紀錄也還有料號');
+  ok(L.rows.find((x) => /^quant/.test(x.path)).item === '② 孔距', '報告刪了，改值紀錄還是看得出是哪一項');
   for (const [f, n] of [[{ act: 'send' }, 1], [{ act: 'delete' }, 1], [{ act: 'edit' }, 4], [{ who: 'supervisor' }, 1], [{ part: '77' }, 6], [{ part: 'zz' }, 0], [{ from: '2027-01-05T01:30:00Z', to: '2027-01-05T02:30:00Z' }, 1]]) { r = await ask(REPS, f); ok(r.total === n, '篩選 ' + JSON.stringify(f) + ' 應該 ' + n + ' 筆，得到 ' + r.total); }
+  await unlocked('qms_sf_audit', 'delete from qms_sf_audit');
+  // 填到一半換過檢驗標準：之前改的那一項已經不在報告裡，不能配上新標準同一個序號的名稱
+  const swap = [{ at: at(1), user: 'inspector', path: 'quant.2.values.0', old: '1', val: '2', rev: 0 }, { at: at(2), user: 'inspector', path: 'standard', old: 'P-A', val: 'P-B', rev: 0 }, { at: at(3), user: 'inspector', path: 'quant.2.values.0', old: '5', val: '6', rev: 1 }];
+  const two = (await as('inspector', "insert into qms_fai_records (local_key,form_no,site_code,partno,header) values ('k2','FQC-2','SF','P-B',$1) returning id", [JSON.stringify({ sf: { items: [[2, '尺寸', '新標準的第二項']], audit: swap } })], true)).rows[0].id;
+  const names = async () => (await ask(REPS)).rows.filter((x) => /^quant/.test(x.path)).map((x) => x.item).join(); ok((await names()) === '新標準的第二項,', '換標準以前的不配名稱 ' + await names());
+  await as('supervisor', 'delete from qms_fai_records where id=$1', [two], true); ok((await names()) === '新標準的第二項,', '報告刪掉後也一樣 ' + await names());
+  // 原版表單存的單、什麼都沒填的單：記得下來，也不能擋住刪除
+  await db.exec("insert into qms_fai_records (partno, header) values (null, null), ('OLD', '{\"process\":\"IQC\"}'), ('ODD', '{\"sf\":{\"items\":\"x\"}}'), ('ODD2', '{\"sf\":{\"items\":[1,null,[],{\"seq\":3}]}}')"); const why = await fails('delete from qms_fai_records'); ok(!why && (await ask(REPS, { act: 'delete' })).total === 5, '舊單、空單、怪單都刪得掉 ' + why);
   await unlocked('qms_sf_audit', 'delete from qms_sf_audit'); await wipe();
 };

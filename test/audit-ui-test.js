@@ -13,6 +13,14 @@ function ok(c, m) { checks++; if (!c) { fails++; console.log('  FAIL ' + m); } }
 const eq = (got, want, m) => ok(JSON.stringify(got) === JSON.stringify(want), m + '：得到 ' + JSON.stringify(got) + '，應為 ' + JSON.stringify(want));
 const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
 
+console.log('• 用到的字，四種語言都有');
+const SAY = require('../qc-report/lib/i18n.js').S, PAGE = fs.readFileSync(path.join(ROOT, 'qc-report/audit.html'), 'utf8');
+{
+  const used = [...PAGE.matchAll(/(?:\bt|\bfill)\((?:[^()']*\? ?)?'(\w+)'/g), ...PAGE.matchAll(/data-(?:i18n|label)="(\w+)"/g)].map((m) => m[1]), lists = [...PAGE.matchAll(/(?:var name = \{|what = \{|\[)((?:[^\]}{]|\{[^}]*\})*)(?:\}|\])/g)].flatMap((m) => [...m[1].matchAll(/'(\w+)'/g)].map((y) => y[1])).filter((k) => /^(log|imp|std|fig|audit)[A-Z]/.test(k));
+  const made = ['import', 'edit', 'delete', 'restore', 'send'].map((a) => 'logA_' + a).concat(['FG', 'SFG', 'RM'].map((a) => 'stdKind_' + a), ['MP', 'TP', 'OS', 'RW', 'DS'].map((a) => 'woN_' + a), ['logAlone', 'auditFailed', 'stdInForce', 'logOldVer', 'logGone', 'logBadFile', 'ecnBefore', 'ecnAfter', 'have', 'none', 'yes', 'no', 'na', 'ok', 'ng']);
+  const keys = [...new Set(used.concat(lists, made))].filter((k) => !/_$/.test(k)); ok(keys.length > 90, '數得到 ' + keys.length + ' 個'); eq(keys.filter((k) => !SAY[k] || SAY[k].length !== 4 || SAY[k].some((w) => !w)), [], '沒有漏的');
+}
+
 console.log('• 檔案指紋');
 for (const n of [0, 1, 55, 56, 63, 64, 65, 119, 120, 5000]) { const b = crypto.randomBytes(n); ok(sha256.bytes(new Uint8Array(b)) === sha(b), n + ' 位元組'); }
 for (const s of ['', 'abc', '檢驗①ไทย', 'é😀']) ok(sha256(s) === sha(Buffer.from(s)), '字串 ' + s);
@@ -43,7 +51,7 @@ const PDF = Buffer.from('%PDF-1.4 fake'), EVIL = Buffer.from('<script>document.t
 const ITEMS = [qt('寬度', 9.5, 10.5), qt('高度', 19.5, 20.5), it('外觀', '無刮傷', { noWo: ['TP'] })];
 const std = (id, ver, more) => Object.assign({ id, ver, site_code: 'SH', partno: 'P-' + id, process: 'FQC', source_type: 'SIP', source_file: 'SIP-' + id + '.pdf', doc_no: 'D-' + id, doc_rev: 'A1', model: 'M' + id, part_name: '支架', part_kind: 'FG', sampling: null, items: ITEMS, created_by: '甲', created_at: '2026-12-20T01:02:00Z' }, more);
 const ONE = {
-  '1/1': { row: std(1, 1), base: null, made_from: null, restored: false, created_email: 'a@t', deleted_by: null, deleted_at: null, deleted_email: null, file: { hash: H, size: 1536 }, same: [{ id: 9, ver: 1, partno: 'P-9', process: 'OQC' }] },
+  '1/1': { row: std(1, 1, { items: [Object.assign({}, ITEMS[0], { fig: { h: HX, at: [] } })].concat(ITEMS.slice(1)) }), base: null, made_from: null, restored: false, created_email: 'a@t', deleted_by: null, deleted_at: null, deleted_email: null, file: { hash: H, size: 1536 }, same: [{ id: 9, ver: 1, partno: 'P-9', process: 'OQC' }] },
   '2/2': { row: std(2, 2, { items: [qt('寬度', 9.5, 10.2), ITEMS[1], it('包裝', '標籤')], doc_rev: 'A2' }), base: std(2, 1), made_from: 1, restored: false, created_email: 'a@t', deleted_by: null, deleted_at: null, deleted_email: null, file: { hash: HX, size: 2 * 1024 * 1024 }, same: [] },
   '3/1': { row: std(3, 1), base: null, made_from: null, restored: false, created_email: 'a@t', deleted_by: '乙', deleted_at: '2026-12-21T03:04:00Z', deleted_email: 'b@t', file: null, same: [] },
   '4/3': { row: std(4, 3), base: null, made_from: 2, restored: true, created_email: null, deleted_by: null, deleted_at: null, deleted_email: null, file: { hash: HE, size: 40 }, same: [] },
@@ -53,7 +61,8 @@ const line = (id, ver, act, at, more) => Object.assign({ id, ver, act, at, who: 
 const STD = [line(3, 1, 'delete', '2026-12-21T03:04:00Z', { who: '乙' }), line(4, 3, 'restore', '2026-12-20T09:00:00Z'), line(2, 2, 'edit', '2026-12-20T08:00:00Z'), line(1, 1, 'import', '2026-12-20T01:02:00Z')].concat(Array.from({ length: 56 }, (_, n) => line(100 + n, 1, 'import', '2026-12-19T00:00:00Z', { partno: n ? 'P-' + (100 + n) : '<img src=x onerror=alert(1)>' })));
 const rep = (id, act, p, old, val, more) => Object.assign({ id, act, at: '2026-12-20T01:00:00Z', saved_at: '2026-12-20T01:00:05Z', who: '甲', typed: null, site_code: 'SH', form_no: 'SF-FQC-261220-0001', partno: 'P-1', gone: false, rev: 1, path: p, old, val, reason: '寫錯', item: null }, more);
 const REP = [rep(1, 'delete', 'deleted', null, null, { form_no: 'FQC-009', gone: true, rev: null, reason: null }), rep(2, 'send', 'status', 'draft', 'submitted', { rev: 0, reason: null }), rep(3, 'edit', 'quant.2.values.0', '10', '10.1', { item: '高度' }), rep(4, 'edit', 'qual.3.result', 'pass', 'fail', { item: '無刮傷' }),
-  rep(5, 'edit', 'header.result', 'pass', 'reject', { typed: '丙', saved_at: '2026-12-20T05:00:00Z' }), rep(6, 'edit', 'qual.7.photos.1', null, 'data:image/png;base64,AAAA'), rep(7, 'edit', 'something.new', { a: 1 }, ['x', 'y']), rep(8, 'edit', 'sampling.aql.MA', 0.4, 0.65), rep(9, 'edit', 'header.result', 'pass', 'reject', { form_no: 'SF-IQC-261220-0001' })];
+  rep(5, 'edit', 'header.result', 'pass', 'reject', { typed: '丙', saved_at: '2026-12-20T05:00:00Z' }), rep(6, 'edit', 'qual.7.photos.1', null, 'data:image/png;base64,AAAA'), rep(7, 'edit', 'something.new', { a: 1 }, ['x', 'y']), rep(8, 'edit', 'sampling.aql.MA', 0.4, 0.65), rep(9, 'edit', 'header.result', 'pass', 'reject', { form_no: 'SF-IQC-261220-0001' }),
+  rep(10, 'edit', 'blocks.appear.a1', 'ok', 'ng'), rep(11, 'edit', 'blocks.gp.gpRef', 'R-1', 'R-2'), rep(12, 'edit', 'qual.3.codes', [0], [0, 2], { item: '無刮傷' }), rep(13, 'edit', 'blocks.remark.ecnBefore', '5', '6', { form_no: 'SF-IQC-261220-0001' }), rep(14, 'edit', 'blocks.appear.a1', 'ok', 'ng', { form_no: 'X-1' })];
 
 async function open(browser, session, opt) {
   const ctx = await browser.newContext({ viewport: { width: (opt || {}).width || 1440, height: 900 }, acceptDownloads: true }), errors = [], asks = [], fake = { fail: false, slow: {} };
@@ -65,9 +74,11 @@ async function open(browser, session, opt) {
       if (fn) {
         const a = q.postDataJSON(); asks.push({ fn, a }); if (fake.fail) return json({ message: 'x' }, 500); if (a.p_part && fake.slow[a.p_part]) await new Promise((go) => setTimeout(go, fake.slow[a.p_part]));
         if (fn === 'qms_sf_log_standard') return json(ONE[a.p_id + '/' + a.p_ver] || null);
+        if (fake.rep && fn === 'qms_sf_log_reports') return json({ total: fake.rep.length, people: [], sites: [], rows: fake.rep });
         const all = (fn === 'qms_sf_log_reports' ? REP : STD).filter((x) => (!a.p_act || x.act === a.p_act) && (!a.p_who || x.who === a.p_who) && (!a.p_part || String(x.partno).toLowerCase().includes(a.p_part.toLowerCase())));
         return json({ total: all.length, people: ['乙', '甲'], sites: ['GT', 'SH'], rows: all.slice(a.p_offset, a.p_offset + a.p_limit) });
       }
+      if (/\/qms_sf_figures$/.test(u.pathname)) return json([{ data: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==' }]);
       if (/qms_site_config$/.test(u.pathname)) return json([['SH', '上海'], ['GT', '觀音']].map(([code, name], i) => ({ code, name, active: true, sort_order: i })));
       if (/\/qms_sf_standards$/.test(u.pathname)) return json(u.searchParams.get('partno') === 'eq.P-1' ? [std(1, 1)] : u.searchParams.get('partno') === 'eq.P-2' ? [std(2, 1), std(2, 2, { based_on: 1 }), std(22, 3, { based_on: 2 })] : []);
       return json([]);
@@ -121,6 +132,7 @@ async function one(browser) {
   await f.click('#fOpen').catch(() => {}); await f.waitForTimeout(400); ok(/指紋不一樣/.test(await toast(f)) && p.context().pages().length === 1, '檔案和指紋不合就不打開 ' + await toast(f)); await f.click('#fDown'); await f.waitForTimeout(300); ok(/指紋不一樣/.test(await toast(f)) && !(await f.isDisabled('#fDown')), '也不給下載');
   await settle(x, f, () => f.click('#back')); ok(await f.isVisible('#std') && await f.evaluate(() => document.activeElement.closest('tr') && document.activeElement.closest('tr').dataset.id === '2'), '返回清單，停在剛才那一列');
   await f.click(row(1, 'import')); await f.waitForSelector('#back'); ok(/生效中/.test(await meta('logState')) && !(await f.$('#diff')) && /2 KB/.test(await f.innerText('.file')) && (await f.innerText('.file')).includes(H.slice(0, 12)) && /不驗/.test(await f.innerText('#items')), '匯入的那一版 ' + await f.innerText('.file')); await x.shot('import');
+  await f.click('[data-fig]'); await f.waitForSelector('#figDlg[open][data-state="ok"]').catch(() => {}); ok(await f.evaluate(() => { const d = document.getElementById('figDlg'); return !!d && d.open && d.dataset.state === 'ok' && /寬度/.test(d.innerText) && /關閉/.test(d.innerText); }), '附圖打得開'); await f.click('#figDlg button'); ok(!(await f.evaluate(() => document.getElementById('figDlg').open)), '附圖關得掉');
   await f.evaluate(() => { const was = URL.createObjectURL; window.made = []; URL.createObjectURL = (b) => { made.push(b.type); return was.call(URL, b); }; });
   let [tab] = await Promise.all([x.ctx.waitForEvent('page'), f.click('#fOpen')]); await tab.waitForURL(/^blob:/).catch(() => {}); ok(/^blob:/.test(tab.url()) && (await f.evaluate(() => made.join())) === 'application/pdf', '在新分頁打開，當 PDF ' + tab.url()); await tab.close();
   const [dl] = await Promise.all([p.waitForEvent('download'), f.click('#fDown')]); ok(dl.suggestedFilename() === 'SIP-1.pdf' && fs.readFileSync(await dl.path()).equals(PDF), '下載用原來的檔名'); await f.waitForFunction(() => !document.getElementById('fOpen').disabled);
@@ -138,9 +150,25 @@ async function reports(browser) {
   const x = await open(browser, { sysAdmin: true }), f = await x.log(); await settle(x, f, () => f.click('[data-tab="reports"]')); await x.shot('reports'); const R = await cells(f, '#rep'), at = (n) => R[n].slice(7);
   ok(x.lists().pop().fn === 'qms_sf_log_reports' && !(await f.isVisible('#std')) && R.length === REP.length, '換到檢驗報告'); eq([R[0][1], R[0][4], R[0][6]].concat(at(0)), ['刪除', 'FQC-009', '', '整張報告', '', '', ''], '刪除報告'); eq([R[1][1], R[1][6]].concat(at(1)), ['送出', 'r0', '狀態', '草稿', '已送出', ''], '送出');
   eq(at(2), ['高度 第 1 個讀數', '10', '10.1', '寫錯'], '讀數'); eq(at(3), ['無刮傷 檢驗結果', 'OK', 'NG', '寫錯'], '判定'); eq(at(4), ['判定', '合格', '批退', '寫錯'], '選項顯示文字'); eq(at(8), ['判定', '合格', '退貨', '寫錯'], '同一個欄位，用那張表單自己的字'); ok(/報告上寫：丙/.test(R[4][2]) && /存檔/.test(R[4][0]) && !/存檔/.test(R[3][0]), '名字不同、晚很久才存，都看得到 ' + R[4].slice(0, 3));
-  eq(at(5), ['第 7 項 第 2 張圖片', '', '圖片', '寫錯'], '圖片不印內容'); eq(at(6), ['something.new', '{"a":1}', 'x、y', '寫錯'], '不認得的欄位照原樣'); eq(at(7)[0], '抽樣計劃 AQL MA', '抽樣');
+  eq(at(5), ['第 7 項 第 2 張圖片', '', '圖片', '寫錯'], '圖片不印內容'); eq(at(6), ['something.new', '{"a":1}', 'x、y', '寫錯'], '不認得的欄位照原樣'); eq(at(7)[0], '檢驗水準 主要缺點 抽樣計劃', '抽樣');
+  eq(at(9), ['1.毛邊 外觀檢驗', 'OK', 'NG', '寫錯'], '固定檢查項用表單的字'); eq(at(10), ['GP判定 報告編號 其他檢驗', 'R-1', 'R-2', '寫錯'], '檢查項的報告編號'); eq(at(11), ['無刮傷 ' + SAY.logCodes[0], '1. 毛邊', '1. 毛邊、3. 缺料', '寫錯'], '不良代碼顯示名稱'); eq(at(12), ['變更前（PCS） 其它事項', '5', '6', '寫錯'], 'ECN 庫存'); eq(at(13)[0], 'blocks.appear.a1', '不知道是哪張表單就不猜');
   ok((await f.locator('#fAct option').allInnerTexts()).join() === '全部動作,送出,修改,刪除', '動作的選項跟著換'); const q = await settle(x, f, () => f.selectOption('#fAct', 'send')); ok(q[0].a.p_act === 'send' && (await cells(f, '#rep')).length === 1, '篩動作'); await settle(x, f, () => f.click('[data-tab="standards"]')); ok((await cells(f, '#std')).length === 50 && !(await f.inputValue('#fAct')), '換回來，不留另一邊的動作');
   await x.end('檢驗報告');
+}
+
+/* 報告上每一個填得到的欄位，都從填表畫面自己讀出來：稽核紀錄不可以露出代碼，選項要和填表時看到的字一樣 */
+async function every(browser) {
+  console.log('• 五張報告的每一個欄位');
+  const x = await open(browser, { sysAdmin: true }), e = await x.ctx.newPage(), rows = [], want = []; e.on('pageerror', (z) => x.errors.push(String(z)));
+  await e.goto(HOST + 'qc-report/entry.html'); await e.waitForFunction(() => window.QcApp && QcApp.state.r);
+  for (const [p, no] of [['IQC', 'IQC'], ['FAI', 'IPQC1'], ['IPQC', 'IPQC2'], ['FQC', 'FQC'], ['OQC', 'OQC']]) {
+    const got = await e.evaluate((p) => { QcApp.setProcess(p); QcApp.newReport(); return [...document.querySelectorAll('main [data-path]')].flatMap((n) => { const path = n.dataset.path, c = n.tagName === 'SELECT' ? [...n.options].map((o) => [o.value, o.text]) : [...n.querySelectorAll('button[data-v]')].map((b) => [b.dataset.v, b.dataset.w]); return (c.filter((z) => z[0]).length && !/\.aql\./.test(path) ? c.filter((z) => z[0]) : [['x', 'x']]).map((z) => [path, z[0], z[1]]); }); }, p);
+    ok(got.length > 30 && got.some((g) => /^blocks\./.test(g[0])), p + ' 讀到欄位 ' + got.length);
+    got.filter((g) => g[0] !== 'standard').forEach((g) => { rows.push(rep(rows.length + 1, 'edit', g[0], null, g[1], { form_no: 'SF-' + no + '-261220-0001' })); want.push([p + ' ' + g[0], g[2]]); });
+  }
+  x.fake.rep = rows; const f = await x.log(); await settle(x, f, () => f.click('[data-tab="reports"]')); const R = await cells(f, '#rep'); ok(R.length === rows.length, '全部列出 ' + rows.length);
+  const raw = R.map((r, n) => [want[n][0], r[7]]).filter((r) => !r[1] || /\b(header|blocks|sampling|undefined|null)\b/.test(r[1])); eq(raw, [], '沒有露出代碼'); eq(R.map((r, n) => [want[n][0], r[9], want[n][1]]).filter((r) => r[1] !== r[2].replace(/\s+/g, ' ').trim()), [], '選項的字和填表時一樣');
+  await x.shot('every'); await x.end('每一個欄位');
 }
 
 async function words(browser) {
@@ -174,6 +202,6 @@ async function others(browser) {
 
 (async () => {
   const browser = await chromium.launch(process.env.BROWSER ? { channel: process.env.BROWSER } : {});
-  for (const t of [list, one, reports, words, others]) await t(browser).catch((e) => { fails++; console.log('  CRASH ' + t.name + ' ' + e.stack.slice(0, 700)); });
+  for (const t of [list, one, reports, every, words, others]) await t(browser).catch((e) => { fails++; console.log('  CRASH ' + t.name + ' ' + e.stack.slice(0, 700)); });
   await browser.close(); console.log((fails ? 'FAILED ' : 'PASSED ') + (checks - fails) + '/' + checks); process.exit(fails ? 1 : 0);
 })();

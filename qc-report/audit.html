@@ -35,8 +35,8 @@
   .num { text-align: right; } td { font-variant-numeric: tabular-nums; } td small { display: block; color: var(--mute); font-size: 12px; }
   /* widths of the columns, for the whole pane and for a narrow one; the one that is not named takes the rest */
   :is(#std, #rep) col:nth-child(1) { width: 88px; } :is(#std, #rep) col:nth-child(2) { width: 58px; } :is(#std, #rep) col:nth-child(3) { width: 74px; } :is(#std, #rep) col:nth-child(4) { width: 56px; }
-  #std col:nth-child(5) { width: 14%; } #std col:nth-child(6), #std col:nth-child(7) { width: 74px; } #std col:nth-child(8) { width: 8.5%; } #std col:nth-child(9) { width: 12.5%; } #std col:nth-child(11) { width: 54px; }
-  #rep col:nth-child(5), #rep col:nth-child(6), #rep col:nth-child(8) { width: 14%; } #rep col:nth-child(7) { width: 54px; } #rep col:nth-child(9), #rep col:nth-child(10) { width: 10%; }
+  #std col:nth-child(5) { width: 14%; } #std col:nth-child(6), #std col:nth-child(7) { width: 74px; } #std col:nth-child(8) { width: 8.5%; } #std col:nth-child(9) { width: 12.5%; } #std col:nth-child(11) { width: 62px; }
+  #rep col:nth-child(5), #rep col:nth-child(6), #rep col:nth-child(8) { width: 14%; } #rep col:nth-child(7) { width: 62px; } #rep col:nth-child(9), #rep col:nth-child(10) { width: 10%; }
   #std, #rep { min-width: 780px; } #std td, #rep td { height: 50px; } #std tbody tr[data-id] { cursor: pointer; } #std tbody tr[data-id]:hover { background: #f3f7fd; }
   .act { font-weight: 700; } .act.import, .act.send, .act.restore { color: var(--add); } .act.edit { color: var(--edit); } .act.delete { color: var(--del); }
   .link { border: 0; background: none; padding: 0; color: var(--pri); text-decoration: underline; cursor: pointer; text-align: left; font: inherit; }
@@ -52,8 +52,8 @@
   body.embed { overflow: hidden; } body.embed .toast { position: absolute; bottom: auto; top: 0; }   /* as tall as its content, the QMS page scrolls */
   @media (max-width: 1000px) { main { padding: 14px 10px; } .card { padding: 12px 10px; } .filters { grid-template-columns: 276px repeat(2, minmax(0, 1fr)); } th, td { padding: 6px 5px; } #std, #rep { font-size: 13px; }
     #std col:nth-child(1), #rep col:nth-child(1) { width: 82px; } #std col:nth-child(2), #rep col:nth-child(2) { width: 54px; } #std col:nth-child(3), #rep col:nth-child(3) { width: 68px; } #std col:nth-child(4), #rep col:nth-child(4) { width: 52px; }
-    #std col:nth-child(6), #std col:nth-child(7) { width: 64px; } #std col:nth-child(9) { width: 11%; } #std col:nth-child(11) { width: 50px; }
-    #rep col:nth-child(5), #rep col:nth-child(6), #rep col:nth-child(8) { width: 12%; } #rep col:nth-child(7) { width: 50px; } #rep col:nth-child(9), #rep col:nth-child(10) { width: 8.5%; } }
+    #std col:nth-child(6), #std col:nth-child(7) { width: 64px; } #std col:nth-child(9) { width: 11%; } #std col:nth-child(11) { width: 60px; }
+    #rep col:nth-child(5), #rep col:nth-child(6), #rep col:nth-child(8) { width: 12%; } #rep col:nth-child(7) { width: 60px; } #rep col:nth-child(9), #rep col:nth-child(10) { width: 8.5%; } }
   @media (max-width: 640px) { .filters, .meta { grid-template-columns: 1fr 1fr; } .f.when { grid-column: 1 / -1; } .file { grid-template-columns: auto auto; } .file > div { grid-column: 1 / -1; } }
 </style>
 </head>
@@ -172,11 +172,11 @@
       td(r.source_file, t(r.has_file ? 'logHas' : 'logHasNot')), td(r.items, '', 'num')]);
   }
   function repRow(r) {
-    var late = Date.parse(r.saved_at) - Date.parse(r.at) > 600000;   // written on the computer earlier than it reached the database
+    var late = Date.parse(r.saved_at) - Date.parse(r.at) > 600000, f = [].concat(fieldName(r));   // written on the computer earlier than it reached the database
     return el('tr', { 'data-act': r.act }, [time(r.at, late ? fill('logSavedAt', { t: when(r.saved_at) }) : ''), el('td', {}, [act(r.act)]), td(r.who, r.typed ? fill('logTyped', { n: r.typed }) : ''), el('td', { title: siteName(r.site_code), text: r.site_code }), td(r.form_no, r.gone && r.act !== 'delete' ? t('logGone') : ''), td(r.partno),
-      td(r.rev == null ? '' : 'r' + r.rev), td(fieldName(r)), td(r.act === 'delete' ? '' : value(r, r.old)), td(r.act === 'delete' ? '' : value(r, r.val)), td(r.reason)]);
+      td(r.rev == null ? '' : 'r' + r.rev), td(f[0], f[1]), td(r.act === 'delete' ? '' : value(r, r.old)), td(r.act === 'delete' ? '' : value(r, r.val)), td(r.reason)]);
   }
-  /* A path of the report (lib/report.js) in the words of the form. What is not known is shown as it is. */
+  /* A path of the report (lib/report.js) in the words of the form; [name, the part of the form it is in]. What is not known is shown as it is. */
   function fieldName(r) {
     if (r.act === 'delete') return t('logWhole');
     if (r.path === 'status') return t('status');
@@ -186,14 +186,25 @@
       var n = { n: Number(m[4]) + 1 }, what = { values: fill('logReading', n), photos: fill('logPhoto', n), typoOk: t('logTypo') + ' ' + fill('logReading', n), note: t('logNote'), result: t('result'), ngQty: t('ngCount'), codes: t('logCodes') }[m[3]];
       return (r.item || fill('logNth', { n: m[2] })) + ' ' + (what || m[3]);
     }
-    if (r.path.indexOf('sampling.') === 0) return t('sampling') + ' ' + (r.path === 'sampling.level' ? t('level') : r.path.slice(9).replace(/^aql\./, 'AQL '));
+    if (r.path.indexOf('sampling.') === 0) { var s = formCell(r, '@' + r.path.slice(9).replace('.', '')); return [s && s.l ? I.pick(s.l, state.lang) : r.path.slice(9).replace(/^aql\./, 'AQL '), t('sampling')]; }
+    if (r.path.indexOf('blocks.') === 0) return checkName(r);
     var h = /^header\.(\w+)$/.exec(r.path), f = h && headField(h[1], r);
     return f ? I.pick(f.l, state.lang) : r.path;
   }
   /* The field as the form of that report names it: the same answer is 退貨 on an IQC report and 批退 on an OQC one. The number says which form it is, SF-OQC-261228-0001. */
   var FORM = { IQC: 'IQC', IPQC1: 'FAI', IPQC2: 'IPQC', FQC: 'FQC', OQC: 'OQC' };
+  function formOf(r) { return FORM[(/(?:^|-)(IQC|IPQC1|IPQC2|FQC|OQC)-/.exec(r.form_no || '') || [])[1]]; }
+  /* A cell of that form, or null. The same key is another check on another form, so without the form there is no guess. */
+  function formCell(r, ref) { var p = formOf(r); try { return p ? TPL.cell(p, ref) : null; } catch (e) { return null; } }
+  /* The fixed checks of the form: 1.毛邊 (外觀檢驗); a remark or a report number of a check carries the name of the check. */
+  function checkName(r) {
+    var m = /^blocks\.(\w+)\.(.+)$/.exec(r.path), b = m && formOf(r) && TPL.blockOf(formOf(r), m[1]); if (!b) return r.path;
+    var L = function (x) { return I.pick(x, state.lang); }, stock = /^ecn(Before|After)$/.test(m[2]), c = stock ? null : formCell(r, m[1] + '.' + m[2]); if (!stock && !c) return r.path;
+    var of = (Array.isArray(b.rows) ? b.rows : []).filter(function (x) { return m[2] === x.k + 'Ref' || m[2] === x.k + 'Desc'; })[0], name = stock ? t(m[2]) : (of ? L(of.l) + ' ' : '') + L(c.l);
+    return [name, name === L(b.l) ? '' : L(b.l)];
+  }
   function headField(k, r) {
-    var own = FORM[(/(?:^|-)(IQC|IPQC1|IPQC2|FQC|OQC)-/.exec(r.form_no || '') || [])[1]], all = (own ? [own] : []).concat(TPL.PROCESSES);
+    var own = formOf(r), all = (own ? [own] : []).concat(TPL.PROCESSES);
     for (var i = 0; i < all.length; i++) { var T = TPL.T[all[i]], f = (T.header || []).concat(T.sign || []).filter(function (x) { return x.k === k; })[0]; if (f) return f; }
     return null;
   }
@@ -202,6 +213,9 @@
     if (r.path === 'status') return { draft: t('draft'), submitted: t('submitted'), amending: t('logAmending') }[v] || String(v);
     if (/\.photos\./.test(r.path)) return t('logPic');
     if (/^qual\.\d+\.result$/.test(r.path)) return { pass: t('ok'), fail: t('ng') }[v] || String(v);
+    if (/^qual\.\d+\.codes$/.test(r.path) && Array.isArray(v)) return v.map(function (i) { return TPL.DEFECT_CODES[i] ? (i + 1) + '. ' + I.pick(TPL.DEFECT_CODES[i], state.lang) : String(i); }).join('、');
+    var c = r.path.indexOf('blocks.') === 0 ? formCell(r, r.path.slice(7)) : null;
+    if (c) { var w = { okng: { ok: 'ok', ng: 'ng', na: 'na' }, yesno: { yes: 'yes', no: 'no', na: 'na' }, have: { yes: 'have', no: 'none' } }[c.kind], one = c.kind === 'enum' && TPL.optLabel(c.opts, v); return w && w[v] ? t(w[v]) : one ? I.pick(one, state.lang) : String(v); }
     var h = /^header\.(\w+)$/.exec(r.path), f = h && headField(h[1], r), o = f && f.opts && TPL.optLabel(f.opts, v); if (o) return I.pick(o, state.lang);
     return Array.isArray(v) ? v.join('、') : typeof v === 'object' ? JSON.stringify(v) : String(v);
   }
@@ -256,7 +270,7 @@
         el('tbody', {}, lines.map(function (x) { return el('tr', { 'data-k': x[4] }, [td(x[0], x[5]), td(x[1]), el('td', {}, [x[2] ? el('span', { class: x[2] === t('logBlank') ? 'muted' : 'old', text: x[2] }) : null]), el('td', {}, [x[3] ? el('span', { class: x[3] === t('logBlank') ? 'muted' : 'new', text: x[3] }) : null])]); }))])])] : []));
     }
 
-    box.appendChild(card(t(del ? 'logContentDel' : 'logContent'), [el('div', { class: 'scroll' }, [el('table', { id: 'items' }, [el('colgroup', {}, ['40px', '14%', '', '56px', '82px', '82px', '56px', '14%', '76px'].map(function (w) { return el('col', w ? { style: 'width:' + w } : {}); })),
+    box.appendChild(card(t(del ? 'logContentDel' : 'logContent'), [el('div', { class: 'scroll' }, [el('table', { id: 'items' }, [el('colgroup', {}, ['40px', '14%', '', '70px', '82px', '82px', '56px', '14%', '76px'].map(function (w) { return el('col', w ? { style: 'width:' + w } : {}); })),
       el('thead', {}, [el('tr', {}, ['', 'category', 'item', 'cls', 'lsl', 'usl', 'unit', 'tool', 'impFig'].map(function (k) { return el('th', { text: k ? t(k) : '' }); }))]),
       el('tbody', {}, (r.items || []).map(function (i, n) {
         return el('tr', {}, [td(n + 1, '', 'num'), td(i.group), el('td', {}, [i.name || '', noWo(i) ? el('div', { class: 'flag', text: noWo(i) + ' ' + t('impWoNot') }) : null]), td(i.cls), td(limText(i, i.lsl), '', 'num'), td(limText(i, i.usl), '', 'num'), td(i.unit), td(i.method),
