@@ -17,6 +17,7 @@ async function open(browser, session, stds) {
     if (/supabase\.co$/.test(u.host)) {
       const at = u.pathname.replace('/rest/v1/', ''), get = q.method() === 'GET';
       if (!get) writes.push(q.method() + ' ' + at);
+      if (/^\/storage\/v1\/object\/qms-sf-source\//.test(at)) { const a = stds && stds.file ? stds.file(at.split('/').pop(), q.postDataBuffer()) : null; return a ? json(a[1], a[0]) : json({ Key: 'x' }); }
       if (stds && at === 'qms_site_config' && get) return json([['SF', '蘇州'], ['GT', '觀音'], ['SH', '上海']].map(([code, name], i) => ({ code, name, active: true, sort_order: i })));
       if (stds && at === 'qms_sf_standards') { /* 回的是發問當時的內容 */ const ms = stds.slow, no = stds.fail && stds.fail(q.method()), a = JSON.parse(JSON.stringify(no ? { message: 'x' } : stds(u.searchParams, get || q.method() === 'DELETE' ? null : q.postDataJSON(), q.method()))); if (ms) await new Promise((r) => setTimeout(r, ms)); return json(a, no ? 403 : 200); }
       return json([]);
@@ -36,7 +37,7 @@ async function open(browser, session, stds) {
   page.on('pageerror', (e) => errors.push(String(e.stack || e))); page.on('dialog', (d) => { said.push(d.message()); d.accept(); });
   await page.goto(HOST); await page.waitForFunction(() => getComputedStyle(document.getElementById('main-page')).display !== 'none');
   await page.waitForTimeout(300);
-  const menu = () => page.evaluate(() => ['std', 'sys', 'sec-admin'].filter((k) => { const e = document.getElementById(k === 'sec-admin' ? 'qs-sec-admin' : 'qs-nav-' + k); return e.getClientRects().length > 0; }).join());
+  const menu = () => page.evaluate(() => ['std', 'log', 'sys', 'sec-admin'].filter((k) => { const e = document.getElementById(k === 'sec-admin' ? 'qs-sec-admin' : 'qs-nav-' + k); return e.getClientRects().length > 0; }).join());
   const std = async () => { await page.click('#qs-nav-std'); await page.waitForFunction(() => { const f = document.getElementById('std-frame'); return f && f.contentWindow.QcStdPage && f.contentWindow.QcStdPage.state.ready; }); return page.frames().find((f) => /qc-report\/standards/.test(f.url())); };
   return { ctx, page, errors, writes, said, menu, std, shot: (n) => SHOTS && page.screenshot({ path: path.join(SHOTS, n + '.png') }) };
 }
@@ -49,7 +50,7 @@ async function ordinary(browser) {
   await Promise.all(['query', 'inspector'].map(async (role) => {
     const x = await open(browser, who(role));
     ok((await x.menu()) === '', role + ' 選單沒有管理那一區：' + await x.menu());
-    for (const t of ['std', 'sys']) { await x.page.evaluate((t) => switchTab(t), t); ok(!(await x.page.isVisible('#tab-' + t)), role + ' 直接叫也打不開 ' + t); }
+    for (const t of ['std', 'log', 'sys']) { await x.page.evaluate((t) => switchTab(t), t); ok(!(await x.page.isVisible('#tab-' + t)), role + ' 直接叫也打不開 ' + t); }
     if (role === 'inspector') { await x.shot('inspector'); for (const l of ['zh-CN', 'vi', 'th', 'zh-TW']) { await x.page.evaluate((l) => setLang(l), l); await x.page.waitForTimeout(80); ok((await x.menu()) === '', l + ' 換語言後還是沒有'); } }
     await poke(x); ok(!x.writes.length, role + ' 從主控台叫設定的存檔也不會送出：' + x.writes);
     ok((await save(x.page)) === NO, role + ' 不能匯入');
@@ -61,10 +62,10 @@ async function ordinary(browser) {
 async function importer(browser) {
   await Promise.all(['editor', 'supervisor', 'admin'].map(async (role) => {
     const x = await open(browser, who(role)), p = x.page;
-    ok((await x.menu()) === 'std,sec-admin', role + ' 看得到檢驗標準管理，看不到設定：' + await x.menu());
+    ok((await x.menu()) === 'std,sec-admin', role + ' 看得到檢驗標準管理，看不到稽核紀錄和設定：' + await x.menu());
     const f = await x.std(); ok(await f.isVisible('#btnStd'), role + ' 看得到匯入按鈕'); await x.shot(role);
     ok((await save(p)) !== NO, role + ' 可以匯入'); ok((await p.evaluate(() => QSF_HOST.canAudit())) === (role === 'admin'), role + ' 稽核只有「全部」看得到');
-    await p.evaluate(() => switchTab('sys')); ok(!(await p.isVisible('#tab-sys')), role + ' 直接叫也打不開設定');
+    for (const t of ['log', 'sys']) { await p.evaluate((t) => switchTab(t), t); ok(!(await p.isVisible('#tab-' + t)), role + ' 直接叫也打不開 ' + t); }
     await poke(x); ok(!x.writes.length, role + ' 從主控台叫設定的存檔也不會送出：' + x.writes);
     await p.click('#qs-nav-std'); await p.reload(); await p.waitForTimeout(900); ok(await p.isVisible('#tab-std'), role + ' 重新整理還停在檢驗標準管理');
     // 正式 QMS 把角色降成「查詢」，下次登入後
@@ -89,7 +90,7 @@ async function login(browser) {
 
 async function admin(browser) {
   const x = await open(browser, BOSS), p = x.page;
-  ok((await x.menu()) === 'std,sys,sec-admin', '管理員兩頁都有：' + await x.menu());
+  ok((await x.menu()) === 'std,log,sys,sec-admin', '管理員三頁都有：' + await x.menu());
   const f = await x.std(); ok(await f.isVisible('#btnStd'), '管理員可以匯入');
   await p.click('#qs-nav-sys'); await p.waitForTimeout(400); ok(await p.isVisible('#tab-sys') && !/匯入名單/.test(await p.innerText('#tab-sys')), '設定頁沒有匯入名單'); await x.shot('admin_settings');
   await poke(x); ok(x.writes.includes('POST qms_supplier_list') && x.writes.includes('POST qms_site_config'), '管理員照常能存設定 ' + x.writes);
@@ -110,7 +111,7 @@ function fakeStds(sees) {
   return Object.assign(f, { asked, posted, sent, deleted, db });
 }
 // 匯入畫面放一份讀好的檔案
-const putDoc = (f, file, no) => f.evaluate(([file, no]) => { QcStdImport.state().docs.push({ file, type: 'SIP', state: 'ok', noted: true, procs: ['IQC'], groups: [{ name: 'g', on: true, nos: no, all: [], kind: 'FG' }], doc: { file, docNo: 'D', rev: 'B', model: '', name: 'n', sampling: null, warnings: [], notes: [], items: [{ on: true, no: '', page: '1', fig: null, group: '外觀', name: '新項目', spec: '', unit: '', cls: 'MI', method: 'x', kind: 'qual', samp: '', flags: [], applies: ['g'] }] } }); }, [file, no || 'P-1']);
+const putDoc = (f, file, no) => f.evaluate(([file, no]) => { QcStdImport.state().docs.push({ file, blob: new File(['%PDF ' + file], file), size: 9, type: 'SIP', state: 'ok', noted: true, procs: ['IQC'], groups: [{ name: 'g', on: true, nos: no, all: [], kind: 'FG' }], doc: { file, docNo: 'D', rev: 'B', model: '', name: 'n', sampling: null, warnings: [], notes: [], items: [{ on: true, no: '', page: '1', fig: null, group: '外觀', name: '新項目', spec: '', unit: '', cls: 'MI', method: 'x', kind: 'qual', samp: '', flags: [], applies: ['g'] }] } }); }, [file, no || 'P-1']);
 const keys = (f) => f.evaluate(() => [...document.querySelectorAll('#stds tr[data-key]')].map((x) => x.dataset.site).join());
 async function bySite(browser) {
   await Promise.all([plantUser, sysAdmin, noPlant].map((f) => f(browser)));
@@ -122,6 +123,13 @@ async function plantUser(browser) {
   await f.click('#btnStd'); ok((await f.locator('select#impSite').count()) === 0 && /SH 上海/.test(await f.innerText('#impSite')), '一般人只能匯入到本廠，沒有選單'); await x.shot('site_plant');
   await putDoc(f, 'mine.pdf'); await f.evaluate(() => document.getElementById('impSave').disabled = false); await f.evaluate(() => document.getElementById('impSave').click()); await p.waitForTimeout(300);
   ok(db.posted.length === 5 && db.posted.every((r) => r.site_code === 'SH' && r.ver === (r.process === 'IQC' ? 2 : 1)), '存到本廠，接本廠版次 ' + JSON.stringify(db.posted.map((r) => [r.site_code, r.ver])));
+  // 原檔先存，標準上記它的指紋；存過的同一份（Storage 回 400，409 在內容裡）照樣可以；存不進去就整批不匯入，再按一次會成功
+  const hash = require('crypto').createHash('sha256').update('%PDF mine.pdf').digest('hex'), order = x.writes.filter((w) => /qms_sf_standards$|qms-sf-source/.test(w)); ok(db.posted.every((r) => r.source_hash === hash) && order.join() === 'POST /storage/v1/object/qms-sf-source/' + hash + ',POST qms_sf_standards', '原檔先存，標準上有它的指紋 ' + order);
+  const again = async (name, answer) => { db.file = answer; await f.evaluate(() => { QcStdImport.state().docs.length = 0; }); await putDoc(f, name, 'P-7'); await f.evaluate(() => { const b = document.getElementById('impSave'); b.disabled = false; b.click(); }); await p.waitForTimeout(400); return f.evaluate(() => [QcStdImport.state().docs[0].state, document.getElementById('toast').textContent].join(' ')); };
+  let n = db.posted.length, r = await again('mine.pdf', () => [400, { statusCode: '409', error: 'Duplicate' }]); ok(/^saved/.test(r) && db.posted.length === n + 5, '同一份原檔存過了，照樣匯入 ' + r); n = db.posted.length;
+  for (const [name, a] of [['沒有權限', [400, { statusCode: '403', error: 'Unauthorized' }]], ['太大', [400, { statusCode: '413', error: 'Payload too large' }]], ['主機壞了', [502, 'x']]]) { r = await again('no.pdf', () => a); ok(/^ok 原檔沒有存進去/.test(r) && db.posted.length === n, '原檔存不進去（' + name + '），標準也不存 ' + r); }
+  db.file = null; await f.evaluate(() => { const b = document.getElementById('impSave'); b.disabled = false; b.click(); }); await p.waitForTimeout(400); ok(db.posted.length === n + 5, '再按一次就存進去'); n = db.posted.length;
+  await f.evaluate(() => { QcStdImport.state().docs.length = 0; }); await putDoc(f, 'big.pdf', 'P-7'); await f.evaluate(() => { QcStdImport.state().docs[0].size = 51 * 1024 * 1024; const b = document.getElementById('impSave'); b.disabled = false; b.click(); }); await p.waitForTimeout(300); ok(db.posted.length === n && /50 MB/.test(await f.innerText('#toast')), '超過 50 MB 先擋下 ' + await f.innerText('#toast')); await f.evaluate(() => { QcStdImport.state().docs.length = 0; });
   // 填表：只問本廠的，同料號別廠有也不帶
   db.asked.length = 0; const std = await p.evaluate(() => QSF_HOST.stdList('P-1', 'IQC')); ok(std.length === 2 && std.every((r) => r.site_code === 'SH'), '填表只用本廠標準');
   await p.evaluate(() => localStorage.setItem('fai_record_gt', JSON.stringify({ isRecord: true, site: 'GT' }))); ok((await p.evaluate(() => QSF_HOST.stdList('P-1', 'IQC', 'fai_record_gt'))).every((r) => r.site_code === 'GT'), '打開已存的單，用那張單的廠區');
@@ -189,7 +197,7 @@ async function viewer(browser) {
   for (const l of ['zh-CN', 'vi', 'th', 'zh-TW']) { await p.evaluate((l) => setLang(l), l); await p.waitForTimeout(80); ok((await x.menu()) === 'std,sec-admin' && !(await f.isVisible('#btnStd')), l + ' 換語言後一樣'); }
   await f.click('tr[data-site="SF"]'); await f.waitForFunction(() => /SF 的項目/.test(document.getElementById('items').innerText)); ok(await f.isVisible('#detail'), '打得開版本和項目'); await x.shot('viewer_detail');
   ok((await save(p)) === NO && !db.posted.length, '從主控台叫也不能匯入');
-  for (const t of ['sys', 'fai']) { await p.evaluate((t) => switchTab(t), t); ok(!(await p.isVisible('#tab-' + t)), '其他權限不變，打不開 ' + t); }
+  for (const t of ['log', 'sys', 'fai']) { await p.evaluate((t) => switchTab(t), t); ok(!(await p.isVisible('#tab-' + t)), '其他權限不變，打不開 ' + t); }
   await poke(x); ok(!x.writes.length, '從主控台叫設定的存檔也不會送出：' + x.writes);
   await p.click('#qs-nav-std'); await p.reload(); await p.waitForTimeout(900); ok(await p.isVisible('#tab-std'), '重新整理還停在檢驗標準管理');
   ok(!x.errors.length, '頁面錯誤 ' + x.errors.slice(0, 2)); await x.ctx.close();

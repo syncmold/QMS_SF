@@ -9,7 +9,7 @@ cd "$(dirname "$0")/.."
 export PATH="$HOME/.local/bin:$PATH" SUPABASE_TELEMETRY_DISABLED=1 DO_NOT_TRACK=1
 DB=supabase_db_qms-sf-local
 # 用不到的服務不開。edge-runtime 不開：本機不走正式 QMS 的登入，只用 @test.local 測試帳號
-OFF=edge-runtime,realtime,storage-api,imgproxy,mailpit,logflare,vector,supavisor
+OFF=edge-runtime,realtime,imgproxy,mailpit,logflare,vector,supavisor
 docker info >/dev/null 2>&1 || { echo '✘ 不能使用 Docker：沒啟動，或這個帳號不在 docker 群組（見 test/README.md）' >&2; exit 1; }
 
 sql() { docker exec -i -e PGOPTIONS="-c client_min_messages=warning" "$DB" psql -q -U postgres -d postgres -v ON_ERROR_STOP=1 "$@"; }

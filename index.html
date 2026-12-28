@@ -632,7 +632,7 @@ table.qs-tbl th:last-child,table.qs-tbl td:last-child{padding-right:18px}
 /* ══ UI 改版：各頁面樣式（只影響螢幕；列印 / PDF 版面維持原樣）══ */
 @media screen{
   :root{--qs-top-h:0px}
-  #main-page.qs-tab-dash .logo-bar,#main-page.qs-tab-hist .logo-bar,#main-page.qs-tab-mgr .logo-bar,#main-page.qs-tab-std .logo-bar,#main-page.qs-tab-sys .logo-bar,#main-page.qs-tab-cpk .logo-bar{display:none}
+  #main-page.qs-tab-dash .logo-bar,#main-page.qs-tab-hist .logo-bar,#main-page.qs-tab-mgr .logo-bar,#main-page.qs-tab-std .logo-bar,#main-page.qs-tab-log .logo-bar,#main-page.qs-tab-sys .logo-bar,#main-page.qs-tab-cpk .logo-bar{display:none}
   #main-page button,#main-page input,#main-page select,#main-page textarea{font-family:var(--qs-font)}
   #backup-reminder-banner{border-radius:var(--qs-r-lg)!important}
 
@@ -1701,9 +1701,9 @@ async function sbInit() {
 #sf-switch button[aria-pressed="true"] { background: #1a4f8a; color: #fff; font-weight: 700; }
 /* 祖先有 overflow-x:hidden 就變成捲動容器，sticky 會失效；clip 一樣不露出橫向捲軸 */
 html:has(#main-page.qs-tab-fai #tab-fai.sf-on), html:has(#main-page.qs-tab-fai #tab-fai.sf-on) body, #main-page.qs-tab-fai:has(#tab-fai.sf-on),
-html:has(#main-page.qs-tab-std), html:has(#main-page.qs-tab-std) body, #main-page.qs-tab-std { overflow-x: clip !important; overflow-y: visible !important; }
+html:has(#main-page.qs-tab-std, #main-page.qs-tab-log), html:has(#main-page.qs-tab-std, #main-page.qs-tab-log) body, #main-page.qs-tab-std, #main-page.qs-tab-log { overflow-x: clip !important; overflow-y: visible !important; }
 /* 報告依內容長高，只有整頁一條捲軸；按鈕列由這裡畫：標準管理頁貼在視窗下緣，填表頁在上方（見 #sf-tools） */
-:is(#sf-frame, #std-frame) { display: block; width: 100%; height: 900px; border: 1px solid #d6dde6; border-radius: 8px 8px 0 0; background: #f5f6f8; }
+:is(#sf-frame, #std-frame, #log-frame) { display: block; width: 100%; height: 900px; border: 1px solid #d6dde6; border-radius: 8px 8px 0 0; background: #f5f6f8; }
 :is(#sf-bar, #std-bar) { position: sticky; bottom: 0; z-index: 600; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; background: #fff; border: 1px solid #d6dde6; border-radius: 0 0 8px 8px; padding: 8px 14px; box-shadow: 0 -2px 8px rgba(15,45,79,.08); font-size: 14px; }
 :is(#sf-bar, #std-bar) .sp { flex: 1 1 260px; display: flex; gap: 8px; align-items: center; min-width: 0; }
 :is(#sf-bar, #std-bar) progress { width: 180px; max-width: 35vw; height: 12px; }
@@ -1711,7 +1711,7 @@ html:has(#main-page.qs-tab-std), html:has(#main-page.qs-tab-std) body, #main-pag
 :is(#sf-bar, #std-bar) button.pri { background: #1a4f8a; border-color: #1a4f8a; color: #fff; }
 :is(#sf-bar, #std-bar) button:disabled { opacity: .5; cursor: not-allowed; }
 @media (max-width: 720px) { :is(#sf-bar, #std-bar) { padding: 6px 8px; gap: 6px; font-size: 12px; } :is(#sf-bar, #std-bar) button { padding: 7px 9px; } :is(#sf-bar, #std-bar) .sp { flex-basis: 100%; } }
-#std-bar:not(:has(button)) { display: none; }
+:is(#std-bar, #log-bar):not(:has(button)) { display: none; }
 /* 填表頁：報告名稱、新報告、完成度、送出同一列，往下捲時貼在視窗上緣，隨時按得到（2026-12-17 使用者決定） */
 #sf-frame { border-radius: 8px; background: #fff; }
 #tab-fai:not(.sf-on) #sf-tools { display: none; }
@@ -1951,6 +1951,7 @@ html:has(#main-page.qs-tab-fai #tab-fai.sf-on) { scroll-padding-top: calc(var(--
     <button class="tab-btn" id="tab-hist-btn" onclick="switchTab('hist')">🔎 查詢</button>
     <button class="tab-btn" id="tab-mgr-btn"  onclick="switchTab('mgr')">⚙ 料號管理</button>
     <button class="tab-btn" id="tab-std-btn"  onclick="switchTab('std')">📐 檢驗標準管理</button>
+    <button class="tab-btn" id="tab-log-btn"  onclick="switchTab('log')">🕘 稽核紀錄</button>
     <button class="tab-btn" id="tab-sys-btn"  onclick="switchTab('sys')">🔧 設定</button>
   </div>
 
@@ -2712,6 +2713,7 @@ html:has(#main-page.qs-tab-fai #tab-fai.sf-on) { scroll-padding-top: calc(var(--
 
   <!-- ══ 檢驗標準管理（蘇州報告）：qc-report/standards.html，誰看得到見 qmsAllowedTabs() ══ -->
   <div class="tab-pane" id="tab-std"></div>
+  <div class="tab-pane" id="tab-log"></div>
 
   <!-- ══ TAB 5：系統設定 ══ -->
   <div class="tab-pane" id="tab-sys">
@@ -5180,7 +5182,7 @@ function switchTab(tab) {
   if (!allowedTabs.includes(tab)) {
     const tabNames = {
       fai:'檢驗填表', dash:'品質儀表板', hist:'歷史查詢',
-      cpk:'CPK分析', mgr:'料號規格管理', std:'檢驗標準管理', sys:'系統設定'
+      cpk:'CPK分析', mgr:'料號規格管理', std:'檢驗標準管理', log:'稽核紀錄', sys:'系統設定'
     };
     const roleNames = { query:'🔍 查詢', inspector:'🔵 輸入', editor:'🟠 修改', supervisor:'🔴 刪除', admin:'⚫ 全部' };
     showNoPermToast(`「${tabNames[tab]||tab}」頁籤需要更高權限（目前：${roleNames[role]||role}）`);
@@ -5191,7 +5193,7 @@ function switchTab(tab) {
   //  否則下次重整會還原到一個自己根本進不去的頁籤）。
   try { sessionStorage.setItem(LAST_TAB_KEY, tab); } catch(e) {}
 
-  ['fai','dash','hist','mgr','std','sys','cpk'].forEach(t => {
+  ['fai','dash','hist','mgr','std','log','sys','cpk'].forEach(t => {
     const pane = document.getElementById('tab-'+t);
     const btn  = document.getElementById('tab-'+t+'-btn');
     if (pane) {
@@ -5218,6 +5220,7 @@ function switchTab(tab) {
   if (tab==='hist') { cleanDuplicateRecords(); initHistSiteFilter(); initHistProcFilter(); runHistQuery(); histApplyView(); }   // V191：NCR 清單
   if (tab==='dash') { renderDashboard(); }
   if (tab==='std' && typeof stdEnsure === 'function')  { stdEnsure(); }   // 檢驗標準管理（重新整理還原分頁時 stdEnsure 還沒載入，由 load 補）
+  if (tab==='log' && typeof logEnsure === 'function')  { logEnsure(); }
   if (tab==='sys')  { renderSysTab(); }
   if (tab==='cpk')  { cpkInitTab(); }
   applyI18n();
@@ -5225,7 +5228,7 @@ function switchTab(tab) {
 
 // 強制切換頁籤（不做權限檢查，供程式內部呼叫）
 function switchTabForce(tab) {
-  ['fai','dash','hist','mgr','std','sys','cpk'].forEach(t => {
+  ['fai','dash','hist','mgr','std','log','sys','cpk'].forEach(t => {
     const pane = document.getElementById('tab-'+t);
     const btn  = document.getElementById('tab-'+t+'-btn');
     if (pane) {
@@ -5251,6 +5254,7 @@ function switchTabForce(tab) {
   if (tab==='hist') { cleanDuplicateRecords(); initHistSiteFilter(); initHistProcFilter(); runHistQuery(); histApplyView(); }   // V191：NCR 清單
   if (tab==='dash') { renderDashboard(); }
   if (tab==='std' && typeof stdEnsure === 'function')  { stdEnsure(); }   // 檢驗標準管理（重新整理還原分頁時 stdEnsure 還沒載入，由 load 補）
+  if (tab==='log' && typeof logEnsure === 'function')  { logEnsure(); }
   if (tab==='sys')  { renderSysTab(); }
   if (tab==='cpk')  { cpkInitTab(); }
   applyI18n();
@@ -7329,6 +7333,7 @@ const I18N = {
     'tab-hist': '🔎 歷史查詢',
     'tab-mgr':  '⚙ 料號規格管理',
     'tab-std':  '📐 檢驗標準管理',
+    'tab-log':  '🕘 稽核紀錄',
     // Save bar
     'draft-label':   'Draft 草稿管理:',
     'draft-select':  '— 選擇草稿 / Select draft —',
@@ -7509,6 +7514,7 @@ const I18N = {
     'tab-hist': '🔎 历史查询',
     'tab-mgr':  '⚙ 料号规格管理',
     'tab-std':  '📐 检验标准管理',
+    'tab-log':  '🕘 稽核记录',
     'draft-label':   'Draft 草稿管理:',
     'draft-select':  '— 选择草稿 / Select draft —',
     'btn-save-draft':'💾 Save 保存草稿',
@@ -7673,6 +7679,7 @@ const I18N = {
     'tab-hist': '🔎 Tra cứu lịch sử',
     'tab-mgr':  '⚙ Quản lý mã vật tư',
     'tab-std':  '📐 Quản lý tiêu chuẩn kiểm tra',
+    'tab-log':  '🕘 Nhật ký kiểm toán',
     'draft-label':   'Bản nháp Draft:',
     'draft-select':  '— Chọn bản nháp / Select draft —',
     'btn-save-draft':'💾 Lưu nháp Save',
@@ -7837,6 +7844,7 @@ const I18N = {
     'tab-hist': '🔎 ค้นหาประวัติ',
     'tab-mgr':  '⚙ จัดการรหัสชิ้นส่วน',
     'tab-std':  '📐 จัดการมาตรฐานการตรวจ',
+    'tab-log':  '🕘 บันทึกการตรวจสอบ',
     'draft-label':   'แบบร่าง Draft:',
     'draft-select':  '— เลือกแบบร่าง / Select draft —',
     'btn-save-draft':'💾 บันทึกร่าง Save',
@@ -8010,7 +8018,7 @@ function setLang(lang) {
   // 重繪表頭
   buildTableHeader();
   render();
-  stdLang();
+  stdLang(); logLang();
 }
 
 function applyI18n() {
@@ -8029,6 +8037,7 @@ function applyI18n() {
   document.getElementById('tab-hist-btn')&& (document.getElementById('tab-hist-btn').textContent = t('tab-hist'));
   document.getElementById('tab-mgr-btn') && (document.getElementById('tab-mgr-btn').textContent  = t('tab-mgr'));
   document.getElementById('tab-std-btn') && (document.getElementById('tab-std-btn').textContent  = t('tab-std'));
+  document.getElementById('tab-log-btn') && (document.getElementById('tab-log-btn').textContent  = t('tab-log'));
   // Save bar
   const draftLabel = document.querySelector('.save-bar label');
   if (draftLabel) draftLabel.textContent = t('draft-label');
@@ -11421,6 +11430,7 @@ function enterSystem(site, userName, userKey, extra) {
     sbPostLoginRefresh();
     if (typeof sfEnsure === 'function') sfEnsure();
     if (typeof stdRelogin === 'function') stdRelogin();
+    if (typeof logRelogin === 'function') logRelogin();
     // 備份提醒：只對 Admin 和全部權限顯示（修正 v102：移除重複的 role 宣告）
     if (isAdmin() || role === 'admin') {
       setTimeout(checkBackupReminder, 2000);
@@ -13885,7 +13895,7 @@ function getCurrentUserRole() {
   return role === 'viewer' ? 'query' : role;
 }
 
-const QMS_ADMIN_TABS = ['std', 'sys'];
+const QMS_ADMIN_TABS = ['std', 'log', 'sys'];
 // 系統管理員＝資料庫名單 qms_sf_sysadmins 上的人，和角色無關：各廠都有「⚫ 全部」的人，不能讓他們改別廠的人（2026-12-21 使用者決定）
 function qmsIsSysAdmin() { const s = getSession(); return !!s && !s.isSupplier && s.sysAdmin === true; }
 // 誰能匯入檢驗標準＝原 QMS 的「🟠 修改」以上（修改、刪除、全部），供應商不算（2026-12-21 使用者決定）。真正擋的是資料庫 qms_sf_can_import()，兩邊同一條規則
@@ -13895,9 +13905,9 @@ function sfCanDelStd() { const s = getSession(); return !!s && !s.isSupplier && 
 function qmsAllowedTabs() {
   const s = getSession(), map = s?.isSupplier ? SUPPLIER_ROLE_TABS : ROLE_TABS;
   const tabs = (map[getCurrentUserRole()] || map.query || ROLE_TABS.query).slice();
-  // 不跟角色走的兩頁，照資料庫名單：檢驗標準管理（只能看，匯入照舊看 sfCanImport）、設定
+  // 不跟角色走的三頁，照資料庫名單：檢驗標準管理（只能看，匯入照舊看 sfCanImport）、稽核紀錄、設定
   if (s && !s.isSupplier && s.stdView === true && !tabs.includes('std')) tabs.push('std');
-  if (qmsIsSysAdmin()) tabs.push('sys');
+  if (qmsIsSysAdmin()) tabs.push('log', 'sys');
   return tabs;
 }
 
@@ -14157,8 +14167,8 @@ function applyRolePermissions() {
   const allowedTabs = qmsAllowedTabs();
   const caps = ROLE_CAPS[role] || ROLE_CAPS.query;
 
-  // 頁籤無權限的加鎖頭提示樣式；「檢驗標準管理」「設定」沒有權限就不顯示（2026-12-21）
-  ['fai','dash','hist','cpk','mgr','std','sys'].forEach(tab => {
+  // 頁籤無權限的加鎖頭提示樣式；「檢驗標準管理」「稽核紀錄」「設定」沒有權限就不顯示（2026-12-21）
+  ['fai','dash','hist','cpk','mgr','std','log','sys'].forEach(tab => {
     const btn = document.getElementById('tab-'+tab+'-btn');
     if (!btn) return;
     const allowed = allowedTabs.includes(tab);
@@ -15005,6 +15015,16 @@ window.QSF_HOST = {
     for (const f of list) await QSF_HOST.sfFig('on_conflict=hash', { hash: f.hash, data: f.data, created_by: QSF_HOST.user() });
     return list.length;
   },
+  // 匯入的原檔（Storage 的 qms-sf-source，不公開，sql/QMS_SF_09_audit_log.sql）：檔名是內容的 SHA-256，同一份只存一次；存了不能換、不能刪，只有系統管理員讀得到
+  srcSave: async f => {
+    if (!QSF_HOST.canImport()) throw Object.assign(new Error('no permission'), { userMessage: SF_ADMIN_TXT[currentLang] || SF_ADMIN_TXT['zh-TW'] });
+    const res = await fetch(SUPABASE_URL + '/storage/v1/object/qms-sf-source/' + f.hash, { method: 'POST', body: new Blob([f.data], { type: f.type }),
+      headers: { 'apikey': SUPABASE_KEY, 'Authorization': sbAuthBearer(), 'Content-Type': f.type } });
+    if (res.ok) return;
+    const txt = await res.text(); let b = {}; try { b = JSON.parse(txt) || {}; } catch (e) {}
+    if (res.status === 409 || String(b.statusCode) === '409') return;   // 已經存過同一份。Storage 回的是 HTTP 400，409 寫在內容裡
+    throw new Error('qms-sf-source HTTP ' + res.status + ' ' + txt.slice(0, 200));
+  },
   figGet: async h => /^[0-9a-f]{64}$/.test(h) ? ((await QSF_HOST.sfFig('select=data&hash=eq.' + h))[0] || {}).data || '' : '',
   parts: async () => (await mhrBridgeGet('qms_v_mhr_products', 'select=part_no,part_name&limit=5000') || []).map(p => ({ no: p.part_no, desc: p.part_name })),
   canLookup: () => MHR_BRIDGE.open,
@@ -15104,7 +15124,38 @@ function stdRelogin() {
   p.reload();
 }
 function stdLang() { const p = stdPage(); if (p) p.setLang(QSF_HOST.lang()); }
-window.addEventListener('load', () => { try { sfEnsure(); } catch (e) { console.warn('sf', e); } if (document.getElementById('tab-std').classList.contains('active')) stdEnsure(); });
+// ── 稽核紀錄（左側「管理」）：qc-report/audit.html。只有系統管理員名單上的人；真正擋的是資料庫（sql/QMS_SF_09_audit_log.sql）──
+window.QLOG_HOST = Object.assign(Object.create(QSF_HOST), sfPane('log-frame', 'log-bar'), {
+  // kind：standards 檢驗標準、reports 檢驗報告
+  logList: (kind, f) => QLOG_HOST.logAsk('qms_sf_log_' + kind, { p_from: f.from, p_to: f.to, p_who: f.who, p_act: f.act, p_site: f.site, p_part: f.part, p_limit: f.limit, p_offset: f.offset }),
+  logOne: (id, ver) => QLOG_HOST.logAsk('qms_sf_log_standard', { p_id: id, p_ver: ver }),
+  logAsk: async (fn, args) => {
+    const res = await fetch(SUPABASE_URL + '/rest/v1/rpc/' + fn, { method: 'POST', body: JSON.stringify(args), headers: { 'apikey': SUPABASE_KEY, 'Authorization': sbAuthBearer(), 'Content-Type': 'application/json' } });
+    if (!res.ok) throw new Error(fn + ' HTTP ' + res.status + ' ' + (await res.text()).slice(0, 200));
+    return res.json();
+  },
+  srcGet: async h => {
+    const res = await fetch(SUPABASE_URL + '/storage/v1/object/authenticated/qms-sf-source/' + h, { headers: { 'apikey': SUPABASE_KEY, 'Authorization': sbAuthBearer() } });
+    if (!res.ok) throw new Error('qms-sf-source HTTP ' + res.status + ' ' + (await res.text()).slice(0, 200));
+    return res.arrayBuffer();
+  }
+});
+function logPage() { const f = document.getElementById('log-frame'); try { const p = f && f.contentWindow.QcLogPage; return p && p.state.ready ? p : null; } catch (e) { return null; } }
+function logEnsure() {
+  if (!qmsAllowedTabs().includes('log')) return;
+  if (document.getElementById('log-frame')) { const p = logPage(); if (p) p.reload(); return; }
+  const fr = document.createElement('iframe'), bar = document.createElement('div');
+  fr.id = 'log-frame'; fr.title = 'Audit log'; fr.setAttribute('scrolling', 'no'); fr.src = 'qc-report/audit.html?embed=1'; bar.id = 'log-bar';
+  document.getElementById('tab-log').append(fr, bar);
+}
+// 換人登入：整頁拿掉重來，前一個人看到的紀錄不留在畫面上
+function logRelogin() {
+  const pane = document.getElementById('tab-log'); pane.replaceChildren();
+  if (!pane.classList.contains('active')) return;
+  if (qmsAllowedTabs().includes('log')) logEnsure(); else switchTab('fai');
+}
+function logLang() { const p = logPage(); if (p) p.setLang(QSF_HOST.lang()); }
+window.addEventListener('load', () => { try { sfEnsure(); } catch (e) { console.warn('sf', e); } if (document.getElementById('tab-std').classList.contains('active')) stdEnsure(); if (document.getElementById('tab-log').classList.contains('active')) logEnsure(); });
 </script>
 <script>
 /* ══ UI 改版外框（2026-12）══════════════════════════════════════
@@ -15120,13 +15171,14 @@ const QS_ICONS = {
   cpk:'<path d="M3 16c2-8 4-12 7-12s5 4 7 12"/><path d="M10 4v12" stroke-dasharray="2 2"/>',
   mgr:'<path d="M4 6h12M4 10h12M4 14h8"/><circle cx="15" cy="14" r="2"/>',
   std:'<rect x="3" y="3" width="14" height="14" rx="1.5"/><path d="M6 7.5 7.2 9 9 6M6 13l1.2 1.5L9 11.5M11.5 8H14M11.5 13.5H14"/>',
+  log:'<circle cx="10" cy="10" r="7"/><path d="M10 6v4l2.6 1.6"/>',
   sys:'<circle cx="10" cy="10" r="2.5"/><path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M4.7 15.3l1.4-1.4M13.9 6.1l1.4-1.4"/>',
   lock:'<rect x="5" y="9" width="10" height="8" rx="1.5"/><path d="M7 9V6.5a3 3 0 0 1 6 0V9"/>'
 };
 function qsSvg(k){ return '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(QS_ICONS[k]||'')+'</svg>'; }
 // 拿掉按鈕文字前面的 emoji／符號（i18n 字串都帶 emoji 開頭）與鎖頭
 function qsCleanLabel(el){ if(!el) return ''; let t=''; el.childNodes.forEach(n=>{ if(!(n.classList&&n.classList.contains('tab-lock'))) t+=n.textContent; }); return t.replace(/🔒/g,'').replace(/^[^\p{L}\p{N}]+/u,'').trim(); }
-const QS_NAV = { main:['fai','hist','dash','cpk'], admin:['mgr','std','sys'].filter(t=>t!=='mgr'||QMS_SPEC_PAGE) };
+const QS_NAV = { main:['fai','hist','dash','cpk'], admin:['mgr','std','log','sys'].filter(t=>t!=='mgr'||QMS_SPEC_PAGE) };
 const QS_PROCS = ['IQC','IPQC1','IPQC2','FQC','OQC'];
 
 // 報告種類切換：工作台和檢驗填表各放一份，點了都是按原本的 #pb-*，所以兩頁選的是同一張
@@ -15188,7 +15240,7 @@ function qsShellInit(){
   qsBuildShell(); qsSync();
   let pending=false;
   const obs=new MutationObserver(()=>{ if(pending) return; pending=true; requestAnimationFrame(()=>{ pending=false; qsSync(); }); });
-  ['tab-fai-btn','tab-dash-btn','tab-hist-btn','tab-cpk-btn','tab-mgr-btn','tab-std-btn','tab-sys-btn','pb-IQC','pb-IPQC1','pb-IPQC2','pb-FQC','pb-OQC','badge-user','badge-site']
+  ['tab-fai-btn','tab-dash-btn','tab-hist-btn','tab-cpk-btn','tab-mgr-btn','tab-std-btn','tab-log-btn','tab-sys-btn','pb-IQC','pb-IPQC1','pb-IPQC2','pb-FQC','pb-OQC','badge-user','badge-site']
     .forEach(id=>{ const el=document.getElementById(id); if(el) obs.observe(el,{attributes:true,childList:true,subtree:true,characterData:true}); });
   document.addEventListener('click',e=>{ const u=document.getElementById('qs-user'); if(u&&!u.contains(e.target)) qsCloseMenu(); else if(e.target.closest&&e.target.closest('#qs-menu button')) setTimeout(qsCloseMenu,0); });
   document.addEventListener('keydown',e=>{ if(e.key==='Escape') qsCloseMenu(); });
@@ -15451,7 +15503,7 @@ if(document.readyState==='loading') document.addEventListener('DOMContentLoaded'
   function scrubIn(root){ if(!root||!root.querySelectorAll) return; if(root.tagName==='BUTTON') scrub(root); root.querySelectorAll('button').forEach(scrub); }
   function markTab(){ const mp=document.getElementById('main-page'); if(!mp) return;
     const a=[...mp.querySelectorAll(':scope > .tab-pane.active')].map(p=>p.id.replace('tab-','')).filter(x=>x!=='home')[0]||'fai';
-    ['fai','dash','hist','mgr','std','sys','cpk'].forEach(t=>{ const c='qs-tab-'+t; if(mp.classList.contains(c)!==(t===a)) mp.classList.toggle(c,t===a); }); }
+    ['fai','dash','hist','mgr','std','log','sys','cpk'].forEach(t=>{ const c='qs-tab-'+t; if(mp.classList.contains(c)!==(t===a)) mp.classList.toggle(c,t===a); }); }
   function init(){
     const mp=document.getElementById('main-page'); if(!mp) return;
     scrubIn(document.body); markTab();

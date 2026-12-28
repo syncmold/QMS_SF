@@ -44,7 +44,7 @@ const ev=async s=>{try{await p.evaluate(s)}catch(e){errs.push(s.slice(0,40)+': '
 const found=new Map();
 const rec=r=>r.forEach(x=>{const k=x[2]+'|'+x[3];if(!found.has(k))found.set(k,x)});
 const SEQ=['th','zh-CN','vi','zh-TW','vi','th','zh-CN','zh-TW'];
-const PROCS=['IQC','IPQC1','IPQC2','FQC','OQC'],TABS=['fai','hist','dash','mgr','std','sys','cpk'];
+const PROCS=['IQC','IPQC1','IPQC2','FQC','OQC'],TABS=['fai','hist','dash','mgr','std','log','sys','cpk'];
 for(let i=0;i<SEQ.length;i++){const L=SEQ[i];
   // switch language while sitting on a page (the way users do it)
   await ev(`switchTabForce('${TABS[i%TABS.length]}')`);await ev(`setLang('${L}')`);

@@ -7,7 +7,7 @@ const path = require('path'), fs = require('fs');
 const { chromium } = require('playwright');
 const ROOT = path.resolve(__dirname, '..'), HOST = 'http://qms.test/', SHOTS = process.env.SHOTS;
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript; charset=utf-8', '.mjs': 'application/javascript', '.json': 'application/json; charset=utf-8', '.wasm': 'application/wasm' };
-const PROCS = ['IQC', 'IPQC1', 'IPQC2', 'FQC', 'OQC'], NAV = ['home', 'fai', 'hist', 'dash', 'cpk', 'std', 'sys'];
+const PROCS = ['IQC', 'IPQC1', 'IPQC2', 'FQC', 'OQC'], NAV = ['home', 'fai', 'hist', 'dash', 'cpk', 'std', 'log', 'sys'];
 let fails = 0, checks = 0;
 function ok(c, m) { checks++; if (!c) { fails++; console.log('  FAIL ' + m); } }
 
