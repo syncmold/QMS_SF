@@ -550,6 +550,9 @@ input.spec-inp[type=number] { -moz-appearance:textfield; appearance:textfield; }
 .btn:hover{background:var(--qs-soft)}
 .btn-blue{background:var(--qs-navy);border-color:var(--qs-navy)}
 .btn-blue:hover{background:var(--qs-navy-d)}
+/* 上面的 .btn:hover 會蓋掉前面紅、綠兩色的滑過底色，白字就看不見了，這裡再寫一次 */
+.btn-green:hover{background:#13694d}
+.btn-red:hover{background:#a93226}
 .section-bar{background:var(--qs-navy);border-radius:var(--qs-r) var(--qs-r) 0 0;padding:8px 12px;font-size:13px}
 
 }
