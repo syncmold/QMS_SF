@@ -34,7 +34,7 @@
   table { width: 100%; border-collapse: collapse; table-layout: fixed; } th, td { border: 1px solid var(--line); padding: 6px 7px; text-align: left; vertical-align: middle; overflow-wrap: anywhere; } th { background: #eef0f3; font-size: 12px; font-weight: 600; overflow-wrap: normal; }
   .num { text-align: right; } td { font-variant-numeric: tabular-nums; } td small { display: block; color: var(--mute); font-size: 12px; }
   /* widths of the columns, for the whole pane and for a narrow one; the one that is not named takes the rest */
-  :is(#std, #rep) col:nth-child(1) { width: 88px; } :is(#std, #rep) col:nth-child(2) { width: 58px; } :is(#std, #rep) col:nth-child(3) { width: 74px; } :is(#std, #rep) col:nth-child(4) { width: 56px; }
+  :is(#std, #rep) col:nth-child(1) { width: 88px; } :is(#std, #rep) col:nth-child(2) { width: 78px; } :is(#std, #rep) col:nth-child(3) { width: 74px; } :is(#std, #rep) col:nth-child(4) { width: 56px; }
   #std col:nth-child(5) { width: 14%; } #std col:nth-child(6), #std col:nth-child(7) { width: 74px; } #std col:nth-child(8) { width: 8.5%; } #std col:nth-child(9) { width: 12.5%; } #std col:nth-child(11) { width: 62px; }
   #rep col:nth-child(5), #rep col:nth-child(6), #rep col:nth-child(8) { width: 14%; } #rep col:nth-child(7) { width: 62px; } #rep col:nth-child(9), #rep col:nth-child(10) { width: 10%; }
   #std, #rep { min-width: 780px; } #std td, #rep td { height: 50px; } #std tbody tr[data-id] { cursor: pointer; } #std tbody tr[data-id]:hover { background: #f3f7fd; }
@@ -51,9 +51,9 @@
   .toast { position: fixed; right: 16px; bottom: 24px; max-width: 480px; background: #111827; color: #fff; padding: 10px 14px; border-radius: 6px; opacity: 0; transition: opacity .3s; z-index: 40; pointer-events: none; } .toast.on { opacity: 1; }
   body.embed { overflow: hidden; } body.embed .toast { position: absolute; bottom: auto; top: 0; }   /* as tall as its content, the QMS page scrolls */
   @media (max-width: 1000px) { main { padding: 14px 10px; } .card { padding: 12px 10px; } .filters { grid-template-columns: 276px repeat(2, minmax(0, 1fr)); } th, td { padding: 6px 5px; } #std, #rep { font-size: 13px; }
-    #std col:nth-child(1), #rep col:nth-child(1) { width: 82px; } #std col:nth-child(2), #rep col:nth-child(2) { width: 54px; } #std col:nth-child(3), #rep col:nth-child(3) { width: 68px; } #std col:nth-child(4), #rep col:nth-child(4) { width: 52px; }
+    #std col:nth-child(1), #rep col:nth-child(1) { width: 82px; } #std col:nth-child(2), #rep col:nth-child(2) { width: 70px; } #std col:nth-child(3), #rep col:nth-child(3) { width: 68px; } #std col:nth-child(4), #rep col:nth-child(4) { width: 52px; }
     #std col:nth-child(6), #std col:nth-child(7) { width: 64px; } #std col:nth-child(9) { width: 11%; } #std col:nth-child(11) { width: 60px; }
-    #rep col:nth-child(5), #rep col:nth-child(6), #rep col:nth-child(8) { width: 12%; } #rep col:nth-child(7) { width: 60px; } #rep col:nth-child(9), #rep col:nth-child(10) { width: 8.5%; } }
+    #rep col:nth-child(5) { width: 11.3%; } #rep col:nth-child(6), #rep col:nth-child(8) { width: 11%; } #rep col:nth-child(7) { width: 60px; } #rep col:nth-child(9), #rep col:nth-child(10) { width: 8.5%; } }
   @media (max-width: 640px) { .filters, .meta { grid-template-columns: 1fr 1fr; } .f.when { grid-column: 1 / -1; } .file { grid-template-columns: auto auto; } .file > div { grid-column: 1 / -1; } }
 </style>
 </head>
