@@ -209,15 +209,14 @@ async function open(browser, form, supplier) {
       ok(errors.length === 0, start + ' 頁面錯誤：' + errors.slice(0, 3).join(' | '));
       await ctx.close();
     }
-    // 單號：刪掉的也算用過（sql/QMS_SF_10）。每一次都清掉這個瀏覽器記的號碼，等於換一台電腦
-    const n = await open(browser, 'sf'), asked = []; let last = null;
-    await n.page.route('**/rest/v1/**', (r) => { const u = new URL(r.request().url()), fn = /\/rpc\/qms_sf_last_no$/.test(u.pathname), json = (b, status) => r.fulfill({ status: status || 200, contentType: 'application/json', body: JSON.stringify(b) });
-      if (fn) { asked.push(r.request().postDataJSON().p_prefix); return last === null ? json({ message: 'no function' }, 404) : json(last); }
-      if (r.request().method() === 'GET' && /form_no=like/.test(u.search)) { const pre = decodeURIComponent(u.search).split('like.')[1].replace('%', ''); return json([{ form_no: pre + '0001' }, { form_no: pre + '0002' }]); } return json([]); });
-    const next = (table) => n.page.evaluate(async (t) => { Object.keys(localStorage).filter((k) => k.startsWith(FORMNO_KEY)).forEach((k) => localStorage.removeItem(k)); _sbReady = true; return generateFormNoAsync('OQC', t); }, table || 'qms_fai_records');
-    last = 3; let no = await next(); ok(/^SH-OQC-\d{6}-0004$/.test(no), '還在的到 0002、刪掉的是 0003，下一張是 0004：' + no); ok(asked.join() === no.slice(0, -4), '只問這個廠區、這種報告、今天的 ' + asked);
-    last = 0; no = await next(); ok(/-0001$/.test(no), '今天第一張 ' + no); last = null; no = await next(); ok(/-0003$/.test(no), '資料庫還沒有這支函式時照舊發號 ' + no);
-    asked.length = 0; last = 9; no = await next('qms_cpk_records'); ok(/-0003$/.test(no) && !asked.length, 'CPK 的單號照舊 ' + no); ok(!n.errors.length, '發號頁面錯誤：' + n.errors.slice(0, 3).join(' | ')); await n.ctx.close();
+    // 單號只用資料庫發的（sql/QMS_SF_10_report_no.sql）；拿不到就不送出，不在瀏覽器自己編。真的同時搶號在 form-no-live-test.js
+    const n = await open(browser, 'sf'), asked = []; let say = () => ({ status: 404, body: '{}' });
+    await n.page.route('**/rest/v1/rpc/qms_sf_take_no', (r) => { const b = r.request().postDataJSON(); asked.push(b); const x = say(b); return x ? r.fulfill(Object.assign({ status: 200, contentType: 'application/json' }, x)) : r.abort(); });
+    const next = (proc, id) => n.page.evaluate(async ([p, id]) => { _sbReady = true; try { return await generateFormNoAsync(p, id); } catch (e) { return '✘ ' + e.userMessage; } }, [proc, id]), ID = '0b0e7c2a-1111-4222-8333-444455556666';
+    say = (b) => ({ body: JSON.stringify(b.p_prefix + '0042') }); let no = await next('OQC', ID); ok(/^SH-OQC-\d{6}-0042$/.test(no) && asked[0].p_request === ID, '照資料庫發的，帶著這一次送出的編號 ' + no + JSON.stringify(asked));
+    asked.length = 0; await next('CPK'); await next('CPK'); ok(asked.every((x) => /^SH-CPK-\d{6}-$/.test(x.p_prefix) && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(x.p_request)) && asked[0].p_request !== asked[1].p_request, '沒帶編號就每次新的 ' + JSON.stringify(asked));
+    for (const [w, f] of [['沒有這支函式', () => ({ status: 404, body: '{}' })], ['斷線', () => null], ['回的不是號碼', () => ({ body: '[]' })]]) { say = f; no = await next('OQC', ID); ok(/^✘ 拿不到單號/.test(no), w + '：不自己編號碼 ' + no); }
+    ok(!n.errors.length, '發號頁面錯誤：' + n.errors.slice(0, 3).join(' | ')); await n.ctx.close();
     const s = await open(browser, 'gzl', true);   // 供應商照用原版表單，看不到切換鈕
     ok(!(await s.page.isVisible('#sf-switch')) && !(await s.page.$('#sf-frame')), '供應商不受影響'); await s.ctx.close();
   } catch (e) { fails++; console.log('  CRASH', e.stack); }

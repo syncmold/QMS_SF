@@ -877,6 +877,7 @@ async function sbTestConnection() {
 //  ⚠ 刻意**不**改成 `?on_conflict=local_key` 去做 upsert：那會讓「一鍵上傳」變成
 //    「本機覆蓋雲端」，而本機只是快取、可能比雲端舊（別人在另一台改過），
 //    一次蓋 211 筆且無法逐筆確認，風險遠大於效益。這顆按鈕的職責是「補推雲端沒有的」。
+//    'taken'   ＝ 沒存進去：這個單號已經是別張報告的（sql/QMS_SF_10_report_no.sql，只有 sbSaveFaiRecord）
 // V170-3：PostgREST 的唯一鍵衝突＝HTTP 409 且 code 23505
 function _sbIsDuplicate(status, bodyText) {
   if (status === 409) return true;
@@ -946,7 +947,7 @@ async function sbSaveFaiRecord(key, data, isUpdate) {
         if (!cRes.ok) {
           const t = await cRes.text();
           if (_sbIsDuplicate(cRes.status, t)) return 'exists';
-          console.warn('sbSaveFaiRecord 覆蓋補POST失敗:', t); return false;
+          console.warn('sbSaveFaiRecord 覆蓋補POST失敗:', t); return /sf-no:taken/.test(t) ? 'taken' : false;
         }
       }
       console.log('☁ FAI 已更新(覆蓋):', data.formNo || key);
@@ -967,7 +968,7 @@ async function sbSaveFaiRecord(key, data, isUpdate) {
     if (!res.ok) {
       const t = await res.text();
       if (_sbIsDuplicate(res.status, t)) { console.log('☁ FAI 雲端已有，略過:', data.formNo || key); return 'exists'; }
-      console.warn('sbSaveFaiRecord error:', t); return false;
+      console.warn('sbSaveFaiRecord error:', t); return /sf-no:taken/.test(t) ? 'taken' : false;
     }
     console.log('☁ FAI 已同步:', data.formNo || key);
     return true;
@@ -12847,6 +12848,12 @@ async function _cpkDoSave(overwriteKey) {
   const pn = document.getElementById('cpk-partno').value.trim();
   const existing = overwriteKey ? (JSON.parse(localStorage.getItem(overwriteKey) || '{}')) : {};
   const key = overwriteKey || (CPK_RECORD_PREFIX + pn + '_' + now.toISOString().replace(/[:.]/g,'-'));
+  let formNo = existing.formNo;   // 覆蓋 → 沿用原單號；另存 → 新單號
+  try { formNo = formNo || await generateFormNoAsync('CPK'); } catch(e) {
+    const el = document.getElementById('cpk-status');
+    if (el) { el.textContent = '❌ ' + e.userMessage; el.style.color = '#c0392b'; }
+    return;
+  }
   const data = {
     ...(overwriteKey ? existing : {}),
     partno:    pn,
@@ -12866,7 +12873,7 @@ async function _cpkDoSave(overwriteKey) {
     // 覆蓋 → 沿用原 formNo/savedAt/savedBy 並記錄修改者；另存 → 用新 formNo
     savedAt:   overwriteKey ? (existing.savedAt || now.toISOString()) : now.toISOString(),
     savedBy:   overwriteKey ? (existing.savedBy || (s?.userName || '—')) : (s?.userName || '—'),
-    formNo:    overwriteKey ? (existing.formNo || await generateFormNoAsync('CPK','qms_cpk_records')) : await generateFormNoAsync('CPK','qms_cpk_records'),
+    formNo,
     ...(s?.isSupplier ? { supplierCode: s.supplierCode } : {}),
     ...(overwriteKey ? { updatedAt: now.toISOString(), updatedBy: s?.userName || '—' } : {}),
   };
@@ -12966,83 +12973,30 @@ function cpkLoadDemoRecord(data) {
 // ══════════════════════════════════════════════
 // 📝 編輯模式 & 存檔控制
 // ══════════════════════════════════════════════
-const FORMNO_KEY = 'fai_formno_counter';
-
-function generateFormNo(process) {
+// ══ 發號：一律由資料庫發（sql/QMS_SF_10_report_no.sql）══
+// requestId＝這一次送出的編號：同一次送出再問，拿到同一個號碼；不同的送出一定不同號，刪掉的號碼也不再用。
+// 拿不到就丟錯、不送出。不可以在瀏覽器自己編號：兩台電腦會編出同一個。
+async function generateFormNoAsync(process, requestId) {
   const now = new Date();
-  // 年份只取後兩位：2026 → 26
-  const yy  = String(now.getFullYear()).slice(2);
-  const mm  = String(now.getMonth()+1).padStart(2,'0');
-  const dd  = String(now.getDate()).padStart(2,'0');
-  const ymd = yy + mm + dd;
+  const ymd = String(now.getFullYear()).slice(2) + String(now.getMonth()+1).padStart(2,'0') + String(now.getDate()).padStart(2,'0');
   const _fs    = getSession();
   const site   = getCurrentSite() || (_fs?.isSupplier ? _fs.supplierCode : '') || (_fs?.isAdmin ? 'ADMIN' : '');
   const prefix = site ? `${site}-${process}` : process;
-  const counterKey = FORMNO_KEY + '_' + prefix + '_' + ymd;
-  let seq = 1;
-  try {
-    const saved = localStorage.getItem(counterKey);
-    if (saved) seq = parseInt(saved) + 1;
-    localStorage.setItem(counterKey, seq);
-  } catch(e) {}
-  return `${prefix}-${ymd}-${String(seq).padStart(4,'0')}`;
-}
-
-// ══ 雲端發號（v124）══
-// 先查 Supabase 當天同 prefix 已存在的最大流水號，+1 後回傳，避免跨裝置/清快取造成重複。
-// table: 'qms_fai_records' 或 'qms_cpk_records'（V196 起用新名）。雲端查詢失敗時 fallback 用本機計數器 + 時間後綴。
-async function generateFormNoAsync(process, table) {
-  const now = new Date();
-  const yy  = String(now.getFullYear()).slice(2);
-  const mm  = String(now.getMonth()+1).padStart(2,'0');
-  const dd  = String(now.getDate()).padStart(2,'0');
-  const ymd = yy + mm + dd;
-  const _fs    = getSession();
-  const site   = getCurrentSite() || (_fs?.isSupplier ? _fs.supplierCode : '') || (_fs?.isAdmin ? 'ADMIN' : '');
-  const prefix = site ? `${site}-${process}` : process;
-  const counterKey = FORMNO_KEY + '_' + prefix + '_' + ymd;
-  const tbl = table || 'qms_fai_records';
-
-  // 先取本機計數器當基準（離線備援）
-  let localSeq = 1;
-  try {
-    const saved = localStorage.getItem(counterKey);
-    if (saved) localSeq = parseInt(saved) + 1;
-  } catch(e) {}
-
-  let cloudMax = 0, asked = false;
-  // 檢驗報告：問資料庫用到幾號，刪掉的也算（sql/QMS_SF_10_report_no.sql）；還沒有這支函式的資料庫照下面的舊方式
-  if (_sbReady && tbl === 'qms_fai_records') {
+  let no = null;
+  if (_sbReady) {
     try {
-      const res = await fetch(SUPABASE_URL + '/rest/v1/rpc/qms_sf_last_no', { method: 'POST', body: JSON.stringify({ p_prefix: prefix + '-' + ymd + '-' }),
+      const res = await fetch(SUPABASE_URL + '/rest/v1/rpc/qms_sf_take_no', { method: 'POST', body: JSON.stringify({ p_prefix: `${prefix}-${ymd}-`, p_request: requestId || qmsNewId() }),
         headers: { 'apikey': SUPABASE_KEY, 'Authorization': sbAuthBearer(), 'Content-Type': 'application/json' } });
-      const n = res.ok ? await res.json() : null;
-      if (Number.isInteger(n)) { cloudMax = n; asked = true; }
-    } catch(e) { console.warn('查用過的單號失敗，改查還在的報告:', e); }
+      if (res.ok) no = await res.json(); else console.warn('發號失敗:', res.status, (await res.text()).slice(0, 200));
+    } catch(e) { console.warn('發號失敗:', e); }
   }
-  if (_sbReady && !asked) {
-    try {
-      // 查當天同 prefix 的 form_no（like 'prefix-ymd-%'）
-      const pat = encodeURIComponent(prefix + '-' + ymd + '-%');
-      const res = await fetch(
-        SUPABASE_URL + '/rest/v1/' + tbl + '?select=form_no&form_no=like.' + pat,
-        { headers: { 'apikey': SUPABASE_KEY, 'Authorization': sbAuthBearer() } }
-      );
-      if (res.ok) {
-        const rows = await res.json();
-        (rows || []).forEach(r => {
-          const m = (r.form_no||'').match(/-(\d{4})$/);
-          if (m) { const n = parseInt(m[1]); if (n > cloudMax) cloudMax = n; }
-        });
-      }
-    } catch(e) { console.warn('雲端發號查詢失敗，改用本機計數器:', e); }
-  }
-
-  // 取雲端與本機計數器的較大值 +1，確保不撞號
-  const base = Math.max(cloudMax, localSeq - 1);
-  const seq  = base + 1;
-  try { localStorage.setItem(counterKey, seq); } catch(e) {}
-  return `${prefix}-${ymd}-${String(seq).padStart(4,'0')}`;
+  if (typeof no !== 'string' || !no) throw Object.assign(new Error('no form number'), { userMessage: sfT('noNumber') });
+  return no;
+}
+// 隨機編號（UUID v4）。crypto.randomUUID 只有 https 才有
+function qmsNewId() {
+  const b = crypto.getRandomValues(new Uint8Array(16)); b[6] = b[6] & 15 | 64; b[8] = b[8] & 63 | 128;
+  return Array.from(b, x => x.toString(16).padStart(2, '0')).join('').replace(/^(.{8})(.{4})(.{4})(.{4})/, '$1-$2-$3-$4-');
 }
 
 let editingRecordKey = null;   // 非 null = 編輯模式，值為原記錄 key
@@ -13151,7 +13105,8 @@ function submitRecord() {
 }
 
 async function _doSaveNewRecord(header, now, overall, updatedBy) {
-  const formNo = await generateFormNoAsync(currentProcess, 'qms_fai_records');
+  let formNo;
+  try { formNo = await generateFormNoAsync(currentProcess); } catch(e) { setStatus('❌ ' + e.userMessage, 'err'); return; }
   const _sess  = getSession();
   const _rawSite = getCurrentSite();
   const site   = _rawSite || (_sess?.isSupplier ? _sess.supplierCode : '') || (_sess?.isAdmin ? 'ADMIN' : (_sess?.site || ''));
@@ -14011,7 +13966,7 @@ async function bulkUploadToSupabase() {
   //  （使用者 260907 實測 195 筆全部雲端已有，進度整段停在 0。）
   let faiDone=0, cpkDone=0;
   const _fails = [];   // 收集失敗原因，最後顯示前幾筆（只給數字看不出要修什麼）
-  const _why = (r) => (r === null ? '未連線，沒送出' : '雲端拒絕（權限或欄位）');
+  const _why = (r) => (r === null ? '未連線，沒送出' : r === 'taken' ? '這個單號已經是別張報告的' : '雲端拒絕（權限或欄位）');
 
   // ── 第一階段：FAI 記錄 ──
   const faiKeys = Object.keys(localStorage).filter(k => k.startsWith('fai_record_'));
@@ -14780,13 +14735,26 @@ function sfSignBadge(rec) {
 function sfSignOpen(key) { const rec = sfRecOf(key); if (rec) sfOpenRecord(key, rec); }
 try { localStorage.removeItem('qms_sf_form'); } catch (e) {}
 const SF_TXT = {
-  'zh-TW': { signFilter: '簽核 Sign-off', signMine: '待我簽核', signBtn: '簽核', awaitSign: '待簽核', signedAll: '已簽核', paper: '紙本格式', old: '原版表單', noSubmit: '送出需要「輸入」以上權限' },
-  'zh-CN': { signFilter: '签核 Sign-off', signMine: '待我签核', signBtn: '签核', awaitSign: '待签核', signedAll: '已签核', paper: '纸本格式', old: '原版表单', noSubmit: '提交需要「输入」以上权限' },
-  'vi':    { signFilter: 'Ký duyệt Sign-off', signMine: 'Chờ tôi ký', signBtn: 'Ký duyệt', awaitSign: 'Chờ ký', signedAll: 'Đã ký đủ', paper: 'Mẫu giấy', old: 'Biểu mẫu gốc', noSubmit: 'Cần quyền "Nhập" trở lên để gửi' },
-  'th':    { signFilter: 'ลงนาม Sign-off', signMine: 'รอฉันลงนาม', signBtn: 'ลงนาม', awaitSign: 'รอลงนาม', signedAll: 'ลงนามครบ', paper: 'แบบกระดาษ', old: 'แบบฟอร์มเดิม', noSubmit: 'ต้องมีสิทธิ์ "กรอกข้อมูล" ขึ้นไปจึงส่งได้' }
+  'zh-TW': { signFilter: '簽核 Sign-off', signMine: '待我簽核', signBtn: '簽核', awaitSign: '待簽核', signedAll: '已簽核', paper: '紙本格式', old: '原版表單', noSubmit: '送出需要「輸入」以上權限',
+             noNumber: '拿不到單號，還沒送出，填的內容還在。請檢查網路後再按一次',
+             noTaken: '單號 {no} 已經有另一張報告，這一張還沒送出。要另外送出請再按一次，會拿到新的單號；要看原來那張請到歷史查詢' },
+  'zh-CN': { signFilter: '签核 Sign-off', signMine: '待我签核', signBtn: '签核', awaitSign: '待签核', signedAll: '已签核', paper: '纸本格式', old: '原版表单', noSubmit: '提交需要「输入」以上权限',
+             noNumber: '拿不到单号，还没提交，填的内容还在。请检查网络后再按一次',
+             noTaken: '单号 {no} 已经有另一张报告，这一张还没提交。要另外提交请再按一次，会拿到新的单号；要看原来那张请到历史查询' },
+  'vi':    { signFilter: 'Ký duyệt Sign-off', signMine: 'Chờ tôi ký', signBtn: 'Ký duyệt', awaitSign: 'Chờ ký', signedAll: 'Đã ký đủ', paper: 'Mẫu giấy', old: 'Biểu mẫu gốc', noSubmit: 'Cần quyền "Nhập" trở lên để gửi',
+             noNumber: 'Chưa lấy được số phiếu nên chưa gửi, nội dung vẫn còn. Kiểm tra mạng rồi bấm lại',
+             noTaken: 'Số {no} đã thuộc về một báo cáo khác, báo cáo này chưa gửi. Muốn gửi riêng thì bấm lại để nhận số mới; muốn xem báo cáo cũ thì vào tra cứu lịch sử' },
+  'th':    { signFilter: 'ลงนาม Sign-off', signMine: 'รอฉันลงนาม', signBtn: 'ลงนาม', awaitSign: 'รอลงนาม', signedAll: 'ลงนามครบ', paper: 'แบบกระดาษ', old: 'แบบฟอร์มเดิม', noSubmit: 'ต้องมีสิทธิ์ "กรอกข้อมูล" ขึ้นไปจึงส่งได้',
+             noNumber: 'ยังไม่ได้เลขที่เอกสาร จึงยังไม่ได้ส่ง ข้อมูลที่กรอกยังอยู่ ตรวจสอบเครือข่ายแล้วกดอีกครั้ง',
+             noTaken: 'เลขที่ {no} เป็นของรายงานอื่นแล้ว รายงานนี้ยังไม่ได้ส่ง ถ้าต้องการส่งแยก กดอีกครั้งเพื่อรับเลขใหม่ ถ้าต้องการดูรายงานเดิม ไปที่ค้นหาประวัติ' }
 };
 const SF_ADMIN_TXT = { 'zh-TW': '匯入或修改檢驗標準需要「修改」以上權限', 'zh-CN': '导入或修改检验标准需要“修改”以上权限', 'vi': 'Cần quyền "Sửa" trở lên để nhập hoặc sửa tiêu chuẩn', 'th': 'ต้องมีสิทธิ์ "แก้ไข" ขึ้นไปจึงนำเข้าหรือแก้ไขมาตรฐานได้' };
 const SF_DEL_TXT = { 'zh-TW': '刪除檢驗標準需要「刪除」以上權限，而且只能刪本廠的', 'zh-CN': '删除检验标准需要“删除”以上权限，而且只能删本厂的', 'vi': 'Cần quyền "Xóa" trở lên để xóa tiêu chuẩn, và chỉ xóa được của nhà máy mình', 'th': 'ต้องมีสิทธิ์ "ลบ" ขึ้นไปจึงลบมาตรฐานได้ และลบได้เฉพาะของโรงงานตนเอง' };
+async function sfStoredSame(key, p) {   // 雲端那一張和這一張內容一樣
+  const res = await fetch(SUPABASE_URL + '/rest/v1/qms_fai_records?select=header&local_key=eq.' + encodeURIComponent(key), { headers: { 'apikey': SUPABASE_KEY, 'Authorization': sbAuthBearer() } });
+  if (!res.ok) throw new Error('stored report HTTP ' + res.status);
+  const row = (await res.json())[0]; return !!(row && row.header && row.header.sf) && SF.frame.contentWindow.QcReport.sameContent(row.header.sf, p);
+}
 function sfT(k) { return (SF_TXT[currentLang] || SF_TXT['zh-TW'])[k]; }
 function sfSession() { const s = getSession(); return s && s.userName && !s.isSupplier ? s : null; }   // 供應商照用原版表單
 function sfActive() { return SF.on && !!sfSession(); }
@@ -15070,9 +15038,10 @@ window.QSF_HOST = {
     sfApplyMhr(field === 'wo2' ? 'order2' : 'order', Object.assign(pick, { order_no: v }), true);
     return true;
   },
-  reserveNo: async () => {
+  newId: () => qmsNewId(),
+  reserveNo: async (requestId) => {
     if (!(ROLE_CAPS[getCurrentUserRole()] || ROLE_CAPS.query).submit) throw Object.assign(new Error('no permission'), { userMessage: sfT('noSubmit') });
-    return generateFormNoAsync(currentProcess, 'qms_fai_records');
+    return generateFormNoAsync(currentProcess, requestId);
   },
   save: async (p, key) => {
     const h = p.header, proc = SF_PROC[p.process], now = new Date(), s = getSession() || {}, isUpdate = !!key;
@@ -15098,11 +15067,16 @@ window.QSF_HOST = {
     });
     const overall = sfOverall(p), formNo = old ? old.formNo : (h.archiveNo || h.lotNo);
     const site = old ? old.site : getCurrentSite() || (s.isAdmin ? 'ADMIN' : (s.site || ''));
-    const recKey = key || RECORD_PREFIX + proc + '_' + (h.partNo || 'x') + '_' + now.toISOString().replace(/[:.]/g, '-');
+    const recKey = key || RECORD_PREFIX + proc + '_' + (h.partNo || 'x') + '_' + (p.reqId || qmsNewId());   // 同一次送出重送是同一筆
     const data = Object.assign({}, old || { savedAt: now.toISOString(), savedBy: s.userName || '—' }, { header, rows: rowList, overall, formNo, site, isRecord: true, photos: (old && old.photos) || [] },
       isUpdate ? { updatedAt: now.toISOString(), updatedBy: s.userName || '—' } : {});
+    const kept = localStorage.getItem(recKey), undo = () => { if (kept === null) localStorage.removeItem(recKey); else localStorage.setItem(recKey, kept); };
     let local = true; try { localStorage.setItem(recKey, JSON.stringify(data)); } catch (e) { local = false; }
-    const r = await sbSaveFaiRecord(recKey, data, isUpdate), cloud = r === true || r === 'exists';
+    let r = await sbSaveFaiRecord(recKey, data, isUpdate);
+    // 這一次送出早就存進去了（送出途中重新整理過）：內容一樣就是成功；不一樣、或號碼是別張的，都不算送出
+    if (r === 'exists' && !isUpdate) { try { if (await sfStoredSame(recKey, p)) r = true; } catch (e) { undo(); throw e; } }
+    if (r === 'taken' || (r === 'exists' && !isUpdate)) { undo(); throw Object.assign(new Error('number in use: ' + formNo), { renew: true, userMessage: sfT('noTaken').replace('{no}', formNo) }); }
+    const cloud = r === true || r === 'exists';
     if (!cloud && !local) throw new Error('not saved');
     // 進了雲端，本機這份就不留稽核紀錄；沒進雲端的要留著，之後補傳才不會漏
     if (r === true && local) { const c = JSON.parse(JSON.stringify(data)); delete c.header.sf.audit; try { localStorage.setItem(recKey, JSON.stringify(c)); } catch (e) {} }

@@ -47,7 +47,7 @@ const REP = { IQC: 'IQC', IPQC1: 'FAI', IPQC2: 'IPQC', FQC: 'FQC', OQC: 'OQC' };
     if (q.method() === 'GET' || q.method() === 'HEAD') return r.continue();
     writes.push({ m: q.method(), u: q.url(), b: q.postData() });
     if (/qms_fai_records/.test(q.url())) takeAudit(JSON.parse(q.postData()));
-    const body = /qms_mhr_writeback/.test(q.url()) ? '{"ok":true}' : q.method() === 'PATCH' ? '[{"id":1}]' : '[]';
+    const body = /qms_sf_take_no/.test(q.url()) ? JSON.stringify(q.postDataJSON().p_prefix + String(writes.filter((w) => w.u === q.url()).length).padStart(4, '0')) : /qms_mhr_writeback/.test(q.url()) ? '{"ok":true}' : q.method() === 'PATCH' ? '[{"id":1}]' : '[]';
     return r.fulfill({ status: 200, contentType: 'application/json', body });
   });
   /* 檢驗標準用測試自己的，不看資料庫現在有什麼：Column 四種報告有工智聯（三版）和 SIP，Base 只有 SIP */
