@@ -92,5 +92,14 @@ module.exports = async ({ db, as, ok, WHO, ALL, SYS, NOTSYS, IMPORT, uid, wipe, 
   await as('supervisor', 'delete from qms_fai_records where id=$1', [two], true); ok((await names()) === '新標準的第二項,', '報告刪掉後也一樣 ' + await names());
   // 原版表單存的單、什麼都沒填的單：記得下來，也不能擋住刪除
   await db.exec("insert into qms_fai_records (partno, header) values (null, null), ('OLD', '{\"process\":\"IQC\"}'), ('ODD', '{\"sf\":{\"items\":\"x\"}}'), ('ODD2', '{\"sf\":{\"items\":[1,null,[],{\"seq\":3}]}}')"); const why = await fails('delete from qms_fai_records'); ok(!why && (await ask(REPS, { act: 'delete' })).total === 5, '舊單、空單、怪單都刪得掉 ' + why);
-  await unlocked('qms_sf_audit', 'delete from qms_sf_audit'); await wipe();
+  await unlocked('qms_sf_audit', 'delete from qms_sf_audit');
+
+  console.log('• 單號：刪掉的不再用（QMS_SF_10）');
+  const last = async (w, p) => { const x = await as(w, 'select qms_sf_last_no($1) n', [p]); return x.err || x.rows[0].n; }, P = 'SF-OQC-270105-', put = (k, no) => as('inspector', 'insert into qms_fai_records (local_key,form_no,site_code,partno,header) values ($1,$2,$3,$4,$5)', [k, no, 'SF', 'P-1', '{}'], true);
+  ok((await last('inspector', P)) === 0, '今天還沒有 ' + await last('inspector', P)); for (const i of [1, 2, 3]) await put('n' + i, P + '000' + i); await put('n9', 'SF-OQC-270106-0009'); await put('nx', P + '00077'); await put('ny', P + 'ABCD'); await put('nz', 'SF-OQC-270105X0008'); await put('nn', null);
+  ok((await last('inspector', P)) === 3, '別天、別的寫法不算 ' + await last('inspector', P));
+  await as('supervisor', 'delete from qms_fai_records where form_no=$1', [P + '0003'], true); ok((await last('inspector', P)) === 3, '最後一張刪掉，還是算到 3 ' + await last('inspector', P));
+  await as('supervisor', "delete from qms_fai_records where form_no like 'SF-OQC-27010%'", [], true); ok((await last('inspector', P)) === 3 && (await last('query', P)) === 3, '全部刪掉也一樣，每種帳號問到的都一樣'); ok((await last('inspector', 'SF-OQC-27010_-')) === 0 && (await last('inspector', '%')) === 0, '萬用字元當一般字');
+  ok(/permission denied/.test(await last('anon', P)), '沒登入不能問 ' + await last('anon', P));
+  await unlocked('qms_sf_audit', 'delete from qms_sf_audit'); await db.exec('delete from qms_fai_records'); await unlocked('qms_sf_audit', 'delete from qms_sf_audit'); await wipe();
 };

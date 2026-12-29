@@ -13010,8 +13010,17 @@ async function generateFormNoAsync(process, table) {
     if (saved) localSeq = parseInt(saved) + 1;
   } catch(e) {}
 
-  let cloudMax = 0;
-  if (_sbReady) {
+  let cloudMax = 0, asked = false;
+  // 檢驗報告：問資料庫用到幾號，刪掉的也算（sql/QMS_SF_10_report_no.sql）；還沒有這支函式的資料庫照下面的舊方式
+  if (_sbReady && tbl === 'qms_fai_records') {
+    try {
+      const res = await fetch(SUPABASE_URL + '/rest/v1/rpc/qms_sf_last_no', { method: 'POST', body: JSON.stringify({ p_prefix: prefix + '-' + ymd + '-' }),
+        headers: { 'apikey': SUPABASE_KEY, 'Authorization': sbAuthBearer(), 'Content-Type': 'application/json' } });
+      const n = res.ok ? await res.json() : null;
+      if (Number.isInteger(n)) { cloudMax = n; asked = true; }
+    } catch(e) { console.warn('查用過的單號失敗，改查還在的報告:', e); }
+  }
+  if (_sbReady && !asked) {
     try {
       // 查當天同 prefix 的 form_no（like 'prefix-ymd-%'）
       const pat = encodeURIComponent(prefix + '-' + ymd + '-%');

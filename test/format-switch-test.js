@@ -209,6 +209,15 @@ async function open(browser, form, supplier) {
       ok(errors.length === 0, start + ' 頁面錯誤：' + errors.slice(0, 3).join(' | '));
       await ctx.close();
     }
+    // 單號：刪掉的也算用過（sql/QMS_SF_10）。每一次都清掉這個瀏覽器記的號碼，等於換一台電腦
+    const n = await open(browser, 'sf'), asked = []; let last = null;
+    await n.page.route('**/rest/v1/**', (r) => { const u = new URL(r.request().url()), fn = /\/rpc\/qms_sf_last_no$/.test(u.pathname), json = (b, status) => r.fulfill({ status: status || 200, contentType: 'application/json', body: JSON.stringify(b) });
+      if (fn) { asked.push(r.request().postDataJSON().p_prefix); return last === null ? json({ message: 'no function' }, 404) : json(last); }
+      if (r.request().method() === 'GET' && /form_no=like/.test(u.search)) { const pre = decodeURIComponent(u.search).split('like.')[1].replace('%', ''); return json([{ form_no: pre + '0001' }, { form_no: pre + '0002' }]); } return json([]); });
+    const next = (table) => n.page.evaluate(async (t) => { Object.keys(localStorage).filter((k) => k.startsWith(FORMNO_KEY)).forEach((k) => localStorage.removeItem(k)); _sbReady = true; return generateFormNoAsync('OQC', t); }, table || 'qms_fai_records');
+    last = 3; let no = await next(); ok(/^SH-OQC-\d{6}-0004$/.test(no), '還在的到 0002、刪掉的是 0003，下一張是 0004：' + no); ok(asked.join() === no.slice(0, -4), '只問這個廠區、這種報告、今天的 ' + asked);
+    last = 0; no = await next(); ok(/-0001$/.test(no), '今天第一張 ' + no); last = null; no = await next(); ok(/-0003$/.test(no), '資料庫還沒有這支函式時照舊發號 ' + no);
+    asked.length = 0; last = 9; no = await next('qms_cpk_records'); ok(/-0003$/.test(no) && !asked.length, 'CPK 的單號照舊 ' + no); ok(!n.errors.length, '發號頁面錯誤：' + n.errors.slice(0, 3).join(' | ')); await n.ctx.close();
     const s = await open(browser, 'gzl', true);   // 供應商照用原版表單，看不到切換鈕
     ok(!(await s.page.isVisible('#sf-switch')) && !(await s.page.$('#sf-frame')), '供應商不受影響'); await s.ctx.close();
   } catch (e) { fails++; console.log('  CRASH', e.stack); }
