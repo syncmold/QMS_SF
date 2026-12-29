@@ -92,5 +92,21 @@ module.exports = async ({ db, as, ok, WHO, ALL, SYS, NOTSYS, IMPORT, uid, wipe, 
   await as('supervisor', 'delete from qms_fai_records where id=$1', [two], true); ok((await names()) === '新標準的第二項,', '報告刪掉後也一樣 ' + await names());
   // 原版表單存的單、什麼都沒填的單：記得下來，也不能擋住刪除
   await db.exec("insert into qms_fai_records (partno, header) values (null, null), ('OLD', '{\"process\":\"IQC\"}'), ('ODD', '{\"sf\":{\"items\":\"x\"}}'), ('ODD2', '{\"sf\":{\"items\":[1,null,[],{\"seq\":3}]}}')"); const why = await fails('delete from qms_fai_records'); ok(!why && (await ask(REPS, { act: 'delete' })).total === 5, '舊單、空單、怪單都刪得掉 ' + why);
-  await unlocked('qms_sf_audit', 'delete from qms_sf_audit'); await wipe();
+  await unlocked('qms_sf_audit', 'delete from qms_sf_audit');
+
+  console.log('• 單號：資料庫發，刪掉的不再用（QMS_SF_10）；同時搶號在 form-no-live-test.js');
+  const P = 'SF-OQC-270105-', rid = (n) => '00000000-0000-4000-8000-' + String(n).padStart(12, '0'); let nth = 0; const take = async (w, id, p) => { const x = await as(w, 'select qms_sf_take_no($1,$2) n', [p || P, id === undefined ? rid(++nth) : id], true); return x.err || x.rows[0].n.slice((p || P).length); };
+  const put = (k, no, w) => as(w || 'inspector', 'insert into qms_fai_records (local_key,form_no,site_code,partno,header) values ($1,$2,$3,$4,$5)', [k, no, 'SF', 'P-1', '{}'], true);
+  ok((await take('inspector')) === '0001' && (await take('query')) === '0002' && (await take('inspector', rid(1))) === '0001', '依序發，同一次送出再問還是同一個'); ok((await take('query', rid(1))) === '0003', '別人用同一個編號，拿到別的號碼');
+  await put('n5', P + '0005'); await put('n9', 'SF-OQC-270106-0009'); await put('nx', P + '00077'); await put('ny', P + 'ABCD'); await put('nz', 'SF-OQC-270105X0008'); await put('nn', null); await put('nm', null); ok((await take('inspector')) === '0006', '舊網頁存的也算用過；別天、別的寫法不算');
+  await put('n7', P + '0007'); await as('supervisor', 'delete from qms_fai_records where form_no=$1', [P + '0007'], true); ok((await take('inspector')) === '0008', '刪掉的不再用');
+  await db.exec("insert into qms_cpk_records (local_key, form_no) values ('c1','SF-CPK-270105-0004')"); ok((await take('inspector', undefined, 'SF-CPK-270105-')) === '0005', 'CPK 也一樣'); ok((await take('inspector', undefined, 'SF-IQC-270105-')) === '0001' && (await take('inspector', undefined, 'SF-OQC-270106-')) === '0010', '每種報告、每天各自編');
+  await db.exec("insert into qms_sf_form_nos values ('SF-FQC-270105-9999','SF-FQC-270105-',9999,gen_random_uuid(),gen_random_uuid())"); ok((await take('inspector', undefined, 'SF-FQC-270105-')) === '10000', '超過 9999 也不會重複');
+  for (const [p, id] of [['', undefined], ['SF-OQC-', undefined], ['SF-OQC-270105-%', undefined], [P, null]]) { const x = (await as('inspector', 'select qms_sf_take_no($1,$2)', [p, id === undefined ? rid(++nth) : id])).err; ok(/sf-no:bad-request/.test(x), '不像單號的開頭、沒有編號都不發 ' + p + ' ' + x); }
+  ok(/permission denied/.test((await as('anon', 'select qms_sf_take_no($1,$2)', [P, rid(1)])).err), '沒登入不能要號碼');
+  for (const w of Object.keys(WHO)) for (const q of ['select * from qms_sf_form_nos', "insert into qms_sf_form_nos values ('x','x',1,gen_random_uuid(),gen_random_uuid())", 'update qms_sf_form_nos set seq=0', 'delete from qms_sf_form_nos']) ok(/permission denied/.test((await as(w, q)).err), w + ' 碰不到發號紀錄 ' + q);
+  ok(/sf-no:taken/.test((await put('m5', P + '0005')).err) && /sf-no:taken/.test((await put(null, P + '0005')).err), '別張的號碼不能用'); ok(/sf-no:taken/.test((await put('m7', P + '0007')).err), '刪掉的號碼也不能用');
+  ok(/local_key/.test((await put('n5', P + '0005')).err), '同一張重送：回的是「已經有這一張」 ' + (await put('n5', P + '0005')).err); ok(!(await put('n7', P + '0007')).err, '刪掉的那一張自己補傳回來可以');
+  ok(/sf-no:taken/.test((await as('supervisor', 'update qms_fai_records set form_no=$1 where local_key=$2', [P + '0005', 'n9'])).err) && (await as('supervisor', "update qms_fai_records set form_no=form_no, partno='P-2' where local_key='n5'")).n === 1, '改成別張的號碼不行，照常修改可以');
+  await db.exec('delete from qms_cpk_records; delete from qms_sf_form_nos'); await unlocked('qms_sf_audit', 'delete from qms_sf_audit'); await db.exec('delete from qms_fai_records'); await unlocked('qms_sf_audit', 'delete from qms_sf_audit'); await wipe();
 };

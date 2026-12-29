@@ -77,7 +77,7 @@ const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
     const [tab] = await Promise.all([page.context().waitForEvent('page'), g.click('#fOpen')]); await tab.waitForURL(/^blob:/); ok(/^blob:/.test(tab.url()), '在新分頁打開 PDF ' + tab.url()); const got = await page.evaluate((h) => QLOG_HOST.srcGet(h).then((b) => [...new Uint8Array(b)]), sha(pdf)); ok(Buffer.from(got).equals(pdf), 'PDF 內容一模一樣');
 
     console.log('• 檢驗報告：品檢填到一半換料號、送出；主管改、再送出、刪除');
-    const from = ((await call(admin, 'GET', '/rest/v1/qms_sf_audit?select=id&order=id.desc&limit=1')).j[0] || { id: 0 }).id;   // 單號刪掉會再發給下一張，只看這一輪新增的
+    const from = ((await call(admin, 'GET', '/rest/v1/qms_sf_audit?select=id&order=id.desc&limit=1')).j[0] || { id: 0 }).id;   // 只看這一輪新增的
     const form = async (pg) => { await pg.waitForFunction(() => { const x = document.getElementById('sf-frame'); return x && x.contentWindow.QcApp && x.contentWindow.QcApp.state.r; }); return (await pg.$('#sf-frame')).contentFrame(); };
     const put = async (fr, path, v) => { await fr.fill('[data-path="' + path + '"]', v); await fr.dispatchEvent('[data-path="' + path + '"]', 'change'); await fr.waitForTimeout(60); }, loaded = async (fr) => { await fr.waitForTimeout(150); await fr.waitForFunction(() => !QcApp.state.stdLoading && QcApp.state.r.items.length); };
     const send = async (pg, fr) => { const left = await fr.evaluate(() => { QcApp.refresh(); return QcApp.state.issues.map((x) => x.path + ' ' + x.msg); }); ok(!left.length, '可以送出 ' + left.slice(0, 5)); await pg.click('#sf-btnSubmit'); await fr.waitForFunction(() => !QcApp.state.saving && QcApp.state.r.status === 'submitted'); };
@@ -110,6 +110,7 @@ const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
       ['送出', QC, 'r0', '狀態', '草稿', '已送出', ''], ['修改', QC, 'r0', '檢驗標準', line(partA), line(partB), ''], ['修改', QC, 'r0', '料號', 'SAS.0991002.11GN', 'SAS.0991002.12GN', ''], ['修改', QC, 'r0', '第 ' + A.seq + ' 項 第 1 個讀數', A.a, A.b, '']].map((x) => x.join('|'));
     let G = await reps(); await shot('report'); ok(!want.filter((x) => !G.includes(x)).length, '做過的每一件事都在紀錄裡，字也對；少了 ' + JSON.stringify(want.filter((x) => !G.includes(x)))); ok(!G.some((x) => /\b(header|blocks|sampling|qual|quant)\./.test(x)), '沒有露出代碼');
     ok(!(await call(lead, 'GET', '/rest/v1/qms_fai_records?form_no=eq.' + no + '&select=header')).j.some((x) => x.header.sf.audit), '報告本身不帶紀錄'); await pl.evaluate((k) => deleteRecord(k), rk); for (let i = 0; i < 40 && (await call(lead, 'GET', '/rest/v1/qms_fai_records?form_no=eq.' + no + '&select=id')).j.length; i++) await pl.waitForTimeout(100);
+    const pc2 = await enter('sf.qc@test.local'), again = await pc2.evaluate(async () => { await setProcess('OQC'); return QSF_HOST.reserveNo(qmsNewId()); }); ok(again.slice(0, -4) === no.slice(0, -4) && Number(again.slice(-4)) === Number(no.slice(-4)) + 1, '刪掉的單號不再發給下一張（換一台電腦）' + no + ' → ' + again); await pc2.context().close();
     const was = G; G = await reps(); await shot('report_deleted'); eq(G, ['刪除|' + LD + '|r1|整張報告|||'].concat(was), '刪掉以後多一筆刪除，之前的一筆不少、名稱還在');
   } catch (e) { fails++; console.log('  CRASH', e.stack.slice(0, 900)); }
   await browser.close(); ok(!errors.length, '頁面錯誤：' + errors.slice(0, 3).join(' | '));

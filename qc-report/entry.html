@@ -965,12 +965,16 @@
     var r = state.r, before = { status: r.status, revision: r.revision, audit: r.audit.length }, reason = state.reason;
     state.saving = true; refresh();
     if (HOST) toast(t('saving'));
-    Promise.resolve(HOST && !state.recordKey ? HOST.reserveNo() : null).then(function (no) {
+    // One id per submit, kept in the draft: a retry, also after a reload, gets the same number and is the same record.
+    // A QMS page left open since before 2026-12-29 has no newId: it still sends, as it did.
+    if (HOST && HOST.newId && !state.recordKey) { r.reqId = r.reqId || HOST.newId(); save(); }
+    Promise.resolve(HOST && !state.recordKey ? HOST.reserveNo(r.reqId) : null).then(function (no) {
       if (no) {
         // FAI keeps its 存檔編號 in lotNo. 批次管制編碼 of IQC is date + running number of the day, as on the paper form.
         r.header[r.process === 'FAI' ? 'lotNo' : 'archiveNo'] = no;
-        var run = String(Number((/(\d+)$/.exec(no) || [0, 1])[1]));
-        if (r.process === 'IQC') r.header.lotNo = RPT.today().replace(/-/g, '') + (run.length < 3 ? ('00' + run).slice(-3) : run);
+        // Both from the number itself: a retry after midnight keeps the day it was taken.
+        var m = /(\d{6})-(\d+)$/.exec(no), run = String(Number(m[2]));
+        if (r.process === 'IQC') r.header.lotNo = '20' + m[1] + (run.length < 3 ? ('00' + run).slice(-3) : run);
       }
       if (r.status === 'amending') r.revision += 1;
       state.signs = {}; applySigns(r, {});   // signed afterwards by each person; names typed in an old draft do not count
@@ -988,6 +992,7 @@
       save(); render(); toast(t(res.cloud ? 'submittedOk' : 'savedLocal'));
     }).catch(function (e) {
       r.status = before.status; r.revision = before.revision; r.audit.length = before.audit; delete r.hash;
+      if (e && e.renew) delete r.reqId;   // the number belongs to another report: the next submit takes a new one
       state.saving = false; save(); refresh(); toast((e && e.userMessage) || t('saveFailed')); console.error(e);
     });
   }

@@ -373,6 +373,11 @@
     o.items = packItems(r.items);
     return JSON.stringify(sort(o));
   }
+  /* Two packed reports say the same; when and by whom they were sent does not count. */
+  function sameContent(a, b) {
+    function text(o) { var r = unpack(o); delete r.submittedAt; delete r.submittedBy; return canonical(r); }
+    return text(a) === text(b);
+  }
 
   function getPath(obj, path) {
     return path.split('.').reduce(function (o, k) { return o == null ? undefined : o[k]; }, obj);
@@ -431,7 +436,7 @@
 
   var api = { setItems: setItems, upgradeDraft: upgradeDraft, splitPatrol: splitPatrol, shown: shown, linked: linked, dropFilled: dropFilled, setPhoto: setPhoto, hasReadings: hasReadings, applyMhr: applyMhr, shiftOf: shiftOf, normShift: normShift, SHIFT_HOURS: SHIFT_HOURS, pack: pack, unpack: unpack,
               newReport: newReport, compute: compute, validate: validate, defectsByClass: defectsByClass,
-              itemResult: itemResult, canonical: canonical, change: change, getPath: getPath, setPath: setPath, today: today, localTime: localTime };
+              itemResult: itemResult, canonical: canonical, sameContent: sameContent, change: change, getPath: getPath, setPath: setPath, today: today, localTime: localTime };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.QcReport = api;
 })(typeof window !== 'undefined' ? window : this);

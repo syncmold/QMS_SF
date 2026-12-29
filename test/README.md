@@ -50,7 +50,7 @@ bash test/local.sh
 psql "$TEST_DB_URL" -v test_pwd="$QMS_TEST_PW" -f test/TEST_02_seed.sql
 ```
 
-`test/sf-report-test.js`（填五張報告）、`test/signoff-live-test.js`（簽核）、`test/std-live-test.js`（修改、刪除檢驗標準）和 `test/audit-live-test.js`（匯入時存原檔、稽核紀錄）真的登入本機資料庫，先跑 `bash test/local.sh`。四支都讀 `QMS_TEST_PW`，沒設就會停；值在 `.env.local`。
+`test/sf-report-test.js`（填五張報告）、`test/signoff-live-test.js`（簽核）、`test/std-live-test.js`（修改、刪除檢驗標準）、`test/audit-live-test.js`（匯入時存原檔、稽核紀錄）和 `test/form-no-live-test.js`（同時送出不撞單號）真的登入本機資料庫，先跑 `bash test/local.sh`。五支都讀 `QMS_TEST_PW`，沒設就會停；值在 `.env.local`。
 
 ## 假資料
 
