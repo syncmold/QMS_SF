@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QMS 稽核紀錄</title>
+<style>
+  :root { --navy: #17406f; --navy-d: #0f2d4f; --ink: #1d2733; --mute: #5b6775; --line: #d1d5db; --bg: #f5f6f8; --pri: #1a4f8a; --add: #12805c; --edit: #8a4b06; --del: #b42318; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; font: 14px/1.45 "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", "Noto Sans Thai", system-ui, sans-serif; color: var(--ink); background: var(--bg); }
+  button, input, select { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--pri); outline-offset: 1px; }
+  main { padding: 14px 16px; }
+  h1 { font-size: 18px; margin: 0; color: var(--pri); overflow-wrap: anywhere; } h2 { font-size: 15px; margin: 0 0 8px; }
+  .head { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; min-height: 42px; margin-bottom: 10px; }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 12px 16px; margin: 0 0 12px; } .scroll { overflow-x: auto; }
+  .muted { color: var(--mute); font-size: 12px; } .notice { display: flex; gap: 12px; align-items: center; background: #fff7e0; border: 1px solid #e6c860; border-radius: 6px; padding: 8px 12px; margin: 0 0 12px; }
+  /* what the mouse is on gets a darker fill, the word stays as readable as before */
+  .btn { border: 1px solid var(--line); background: #fff; border-radius: 6px; padding: 7px 14px; cursor: pointer; white-space: nowrap; } .btn:hover { background: #e8eef6; border-color: #8fa6c0; } .btn:active { background: #d9e4f0; } .btn.sm { padding: 2px 8px; font-size: 12px; }
+  .btn.pri { background: var(--pri); border-color: var(--pri); color: #fff; } .btn.pri:hover { background: var(--navy-d); border-color: var(--navy-d); } .btn.pri:active { background: #0a2038; }
+  .btn:disabled, .btn:disabled:hover { background: #f1f3f5; border-color: var(--line); color: var(--mute); cursor: not-allowed; }
+
+  /* two kinds of records, one page. A hidden bold copy keeps the width */
+  .tabs { display: inline-grid; grid-template-columns: repeat(2, minmax(132px, auto)); gap: 4px; background: #e6eaf0; padding: 4px; border-radius: 10px; }
+  .tabs button { display: grid; place-items: center; height: 34px; padding: 0 12px; border: 0; border-radius: 8px; background: none; color: var(--mute); cursor: pointer; white-space: nowrap; } .tabs button > span, .tabs button::after { grid-area: 1 / 1; } .tabs button::after { content: attr(data-w); visibility: hidden; font-weight: 700; }
+  .tabs button:hover { background: #d5dce6; color: var(--ink); } .tabs button[aria-pressed="true"] { background: var(--navy); color: #fff; font-weight: 700; }
+
+  .filters { display: grid; grid-template-columns: 288px repeat(4, minmax(0, 1fr)) auto; gap: 8px 12px; align-items: end; }
+  .f { display: grid; gap: 3px; min-width: 0; } .f > span:first-child { font-size: 12px; color: var(--mute); } .f input, .f select { width: 100%; min-width: 0; height: 34px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; background: #fff; } .f input::placeholder { color: var(--mute); }
+  .two { display: grid; grid-template-columns: 1fr 12px 1fr; gap: 2px; align-items: center; text-align: center; } .f input[type=date] { padding: 5px 4px 5px 8px; font-variant-numeric: tabular-nums; }
+
+  /* fixed columns: what a row says never moves the lines. A row has room for two lines, a long file name takes a third */
+  table { width: 100%; border-collapse: collapse; table-layout: fixed; } th, td { border: 1px solid var(--line); padding: 6px 7px; text-align: left; vertical-align: middle; overflow-wrap: anywhere; } th { background: #eef0f3; font-size: 12px; font-weight: 600; overflow-wrap: normal; }
+  .num { text-align: right; } td { font-variant-numeric: tabular-nums; } td small { display: block; color: var(--mute); font-size: 12px; }
+  /* widths of the columns, for the whole pane and for a narrow one; the one that is not named takes the rest */
+  :is(#std, #rep) col:nth-child(1) { width: 88px; } :is(#std, #rep) col:nth-child(2) { width: 78px; } :is(#std, #rep) col:nth-child(3) { width: 74px; } :is(#std, #rep) col:nth-child(4) { width: 56px; }
+  #std col:nth-child(5) { width: 14%; } #std col:nth-child(6), #std col:nth-child(7) { width: 74px; } #std col:nth-child(8) { width: 8.5%; } #std col:nth-child(9) { width: 12.5%; } #std col:nth-child(11) { width: 62px; }
+  #rep col:nth-child(5), #rep col:nth-child(6), #rep col:nth-child(8) { width: 14%; } #rep col:nth-child(7) { width: 62px; } #rep col:nth-child(9), #rep col:nth-child(10) { width: 10%; }
+  #std, #rep { min-width: 780px; } #std td, #rep td { height: 50px; } #std tbody tr[data-id] { cursor: pointer; } #std tbody tr[data-id]:hover { background: #f3f7fd; }
+  .act { font-weight: 700; } .act.import, .act.send, .act.restore { color: var(--add); } .act.edit { color: var(--edit); } .act.delete { color: var(--del); }
+  .link { border: 0; background: none; padding: 0; color: var(--pri); text-decoration: underline; cursor: pointer; text-align: left; font: inherit; }
+  .foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 10px; } #page { margin-left: auto; min-width: 110px; text-align: center; font-variant-numeric: tabular-nums; }
+  .empty { text-align: center; color: var(--mute); padding: 28px; }
+
+  /* one record */
+  .meta { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 16px; } .meta span { display: block; font-size: 12px; color: var(--mute); } .meta b { font-weight: 500; overflow-wrap: anywhere; } .meta small { display: block; color: var(--mute); font-size: 12px; overflow-wrap: anywhere; }
+  .file { display: grid; grid-template-columns: minmax(0, max-content) auto auto; justify-content: start; gap: 10px; align-items: center; } .file > div { margin-right: 14px; } .file b { display: block; font-weight: 600; overflow-wrap: anywhere; } .file .muted { overflow-wrap: anywhere; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; } .chips .btn { padding: 4px 10px; font-size: 13px; }
+  .old { color: var(--mute); text-decoration: line-through; } .new { color: var(--pri); font-weight: 600; } .flag { color: #8a5a06; font-size: 12px; } #diff, #items { min-width: 640px; }
+  .toast { position: fixed; right: 16px; bottom: 24px; max-width: 480px; background: #111827; color: #fff; padding: 10px 14px; border-radius: 6px; opacity: 0; transition: opacity .3s; z-index: 40; pointer-events: none; } .toast.on { opacity: 1; }
+  body.embed { overflow: hidden; } body.embed .toast { position: absolute; bottom: auto; top: 0; }   /* as tall as its content, the QMS page scrolls */
+  @media (max-width: 1000px) { main { padding: 14px 10px; } .card { padding: 12px 10px; } .filters { grid-template-columns: 276px repeat(2, minmax(0, 1fr)); } th, td { padding: 6px 5px; } #std, #rep { font-size: 13px; }
+    #std col:nth-child(1), #rep col:nth-child(1) { width: 82px; } #std col:nth-child(2), #rep col:nth-child(2) { width: 70px; } #std col:nth-child(3), #rep col:nth-child(3) { width: 68px; } #std col:nth-child(4), #rep col:nth-child(4) { width: 52px; }
+    #std col:nth-child(6), #std col:nth-child(7) { width: 64px; } #std col:nth-child(9) { width: 11%; } #std col:nth-child(11) { width: 60px; }
+    #rep col:nth-child(5) { width: 11.3%; } #rep col:nth-child(6), #rep col:nth-child(8) { width: 11%; } #rep col:nth-child(7) { width: 60px; } #rep col:nth-child(9), #rep col:nth-child(10) { width: 8.5%; } }
+  @media (max-width: 640px) { .filters, .meta { grid-template-columns: 1fr 1fr; } .f.when { grid-column: 1 / -1; } .file { grid-template-columns: auto auto; } .file > div { grid-column: 1 / -1; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="notice" id="err" role="alert" hidden><span></span><button type="button" class="btn" id="retry" data-i18n="logRetry"></button></div>
+  <section id="list">
+    <div class="head"><h1 data-i18n="audit"></h1>
+      <div class="tabs" role="group" data-label="logKinds"><button type="button" data-tab="standards"><span></span></button><button type="button" data-tab="reports"><span></span></button></div></div>
+    <div class="card filters">
+      <div class="f when"><span data-i18n="auditTime"></span><span class="two"><input type="date" id="fFrom" data-label="logFrom"><i>–</i><input type="date" id="fTo" data-label="logTo"></span></div>
+      <label class="f"><span data-i18n="logWho"></span><select id="fWho"></select></label>
+      <label class="f"><span data-i18n="logAct"></span><select id="fAct"></select></label>
+      <label class="f"><span data-i18n="stdSite"></span><select id="fSite"></select></label>
+      <label class="f"><span data-i18n="partNoShort"></span><input type="search" id="fPart" autocomplete="off"></label>
+      <button type="button" class="btn" id="fClear" data-i18n="logClear" disabled></button>
+    </div>
+    <div class="card"><div class="scroll">
+      <table id="std"><colgroup><col><col><col><col><col><col><col><col><col><col><col></colgroup><thead></thead><tbody></tbody></table>
+      <table id="rep" hidden><colgroup><col><col><col><col><col><col><col><col><col><col><col></colgroup><thead></thead><tbody></tbody></table></div>
+      <div class="foot"><span class="muted" id="count"></span><span id="page"></span><button type="button" class="btn" id="prev" data-i18n="logPrev" disabled></button><button type="button" class="btn" id="next" data-i18n="logNext" disabled></button></div>
+    </div>
+  </section>
+  <section id="detail" hidden></section>
+</main>
+<div class="toast" id="toast" role="status"></div>
+
+<script src="lib/templates.js"></script>
+<script src="lib/i18n.js"></script>
+<script src="lib/stdstore.js"></script>
+<script src="lib/stddiff.js"></script>
+<script src="lib/sha256.js"></script>
+<script src="lib/figure.js"></script>
+<script>
+/* Audit log, for the system administrators only: what was imported, changed and deleted (inspection standards), what was sent,
+ * changed and deleted (inspection reports), and the file a standard came from. Nothing here can be changed.
+ * The database decides who may ask (sql/QMS_SF_09_audit_log.sql). window.parent.QLOG_HOST supplies language, data and the frame. */
+(function () {
+  'use strict';
+  var I = QcI18n, TPL = QcTemplates, SS = QcStdStore, HOST = null, SIZE = 50;
+  try { if (/[?&]embed=1/.test(location.search) && window.parent !== window) HOST = window.parent.QLOG_HOST || null; } catch (e) {}
+  var state = { lang: HOST ? HOST.lang() : 'tw', tab: 'standards', page: 0, data: null, one: null, failed: '' };
+  var ACTS = { standards: ['import', 'edit', 'delete', 'restore'], reports: ['send', 'edit', 'delete'] };
+  var $ = function (s) { return document.querySelector(s); };
+  function t(k) { return I.t(k, state.lang); }
+  function fill(k, v) { return t(k).replace(/\{(\w)\}/g, function (_, x) { return v[x]; }); }
+  function el(tag, attrs, kids) {
+    var e = document.createElement(tag);
+    for (var k in attrs || {}) {
+      if (k === 'text') e.textContent = attrs[k];
+      else if (k === 'class') e.className = attrs[k];
+      else if (k.slice(0, 2) === 'on') e.addEventListener(k.slice(2), attrs[k]);
+      else if (attrs[k] !== false && attrs[k] != null) e.setAttribute(k, attrs[k] === true ? '' : attrs[k]);
+    }
+    (kids || []).forEach(function (c) { if (c != null && c !== '') e.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
+    return e;
+  }
+  function toast(msg) { var x = $('#toast'); x.textContent = msg; x.classList.add('on'); if (HOST) { var v = HOST.view(); x.style.top = (v.top + v.height - x.offsetHeight - 16) + 'px'; } clearTimeout(toast.h); toast.h = setTimeout(function () { x.classList.remove('on'); }, 5000); }
+  function procName(p) { return (p === 'FAI' || p === 'IPQC') ? I.pick(TPL.T[p].title, state.lang) : p; }
+  function toTop() { if (HOST) HOST.toTop(); else window.scrollTo(0, 0); }
+  function two(n) { return (n < 10 ? '0' : '') + n; }
+  function day(s) { var d = new Date(s); return d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()); }
+  function clock(s) { var d = new Date(s); return two(d.getHours()) + ':' + two(d.getMinutes()); }
+  function when(s) { return s ? day(s) + ' ' + clock(s) : ''; }
+  function zone() { var m = -new Date().getTimezoneOffset(), a = Math.abs(m); return 'UTC' + (m < 0 ? '-' : '+') + Math.floor(a / 60) + (a % 60 ? ':' + two(a % 60) : ''); }
+  function V(n) { return 'V' + n; }
+
+  /* ---------- the list ---------- */
+  function filters() {
+    var a = $('#fFrom').value, b = $('#fTo').value, at = function (v, add) { var p = v.split('-'); return new Date(+p[0], p[1] - 1, +p[2] + add).toISOString(); };   // whole days of this computer; the last one is included
+    return { from: a ? at(a, 0) : null, to: b ? at(b, 1) : null, who: $('#fWho').value, act: $('#fAct').value, site: $('#fSite').value, part: $('#fPart').value.trim() };
+  }
+  var asked = 0;   // only the last question counts: an answer that comes late never takes the place of a newer one
+  function load(page) {
+    var n = ++asked, tab = state.tab; state.page = page || 0;
+    if (!HOST) { state.failed = 'logAlone'; draw(); return Promise.resolve(); }
+    return HOST.logList(tab, Object.assign(filters(), { limit: SIZE, offset: state.page * SIZE })).then(function (d) {
+      if (n !== asked) return;
+      if (!d.rows.length && d.total && state.page) return load(0);   // that page is gone
+      state.data = d; state.failed = ''; draw();
+    }, function (e) { if (n !== asked) return; console.error(e); state.failed = 'auditFailed'; draw(); });
+  }
+  function options(id, all, list) {
+    var s = $(id), was = s.value; if (was && !list.some(function (x) { return x[0] === was; }) && id !== '#fAct') list = list.concat([[was, was]]);   // what is chosen stays chosen
+    s.innerHTML = ''; [['', t(all)]].concat(list).forEach(function (x) { s.appendChild(el('option', { value: x[0], text: x[1], selected: x[0] === was })); });
+  }
+  function siteName(c) { return [c, HOST && HOST.stdSites ? HOST.stdSites().name(c) : ''].filter(Boolean).join(' '); }
+  function act(a) { return el('span', { class: 'act ' + a, text: t('logA_' + a) }); }
+  function time(s, small) { return el('td', {}, [day(s), el('small', { text: clock(s) }), small ? el('small', { text: small }) : null]); }
+  function td(v, small, cls) { return el('td', { class: cls || null }, [v == null ? '' : String(v), small ? el('small', { text: small }) : null]); }
+  function draw() {
+    document.documentElement.lang = (I.LANGS.filter(function (l) { return l.k === state.lang; })[0] || {}).html || 'zh-Hant';
+    document.querySelectorAll('[data-i18n]').forEach(function (n) { n.textContent = t(n.getAttribute('data-i18n')); });
+    document.querySelectorAll('[data-label]').forEach(function (n) { n.setAttribute('aria-label', t(n.getAttribute('data-label'))); });
+    document.querySelectorAll('[data-tab]').forEach(function (b) { var w = t(b.dataset.tab === 'standards' ? 'standard' : 'impTypeREC'); b.dataset.w = w; b.firstChild.textContent = w; b.setAttribute('aria-pressed', String(b.dataset.tab === state.tab)); });
+    $('#fPart').placeholder = t('logPart');
+    var d = state.data || { rows: [], people: [], sites: [], total: 0 }, std = state.tab === 'standards';
+    options('#fWho', 'logAllWho', d.people.map(function (x) { return [x, x]; })); options('#fSite', 'stdAllSite', d.sites.map(function (x) { return [x, siteName(x)]; }));
+    options('#fAct', 'logAllAct', ACTS[state.tab].map(function (x) { return [x, t('logA_' + x)]; }));
+    $('#fClear').disabled = !['#fFrom', '#fTo', '#fWho', '#fAct', '#fSite', '#fPart'].some(function (s) { return $(s).value; });
+    $('#err').hidden = !state.failed; $('#err span').textContent = state.failed ? t(state.failed) : ''; $('#retry').hidden = !HOST;
+    $('#list').hidden = !!state.one; $('#detail').hidden = !state.one; $('#std').hidden = !std; $('#rep').hidden = std;
+    var T = std ? $('#std') : $('#rep'), body = T.tBodies[0]; T.tHead.innerHTML = body.innerHTML = '';
+    T.tHead.appendChild(el('tr', {}, (std ? ['auditTime', 'logAct', 'logWho', 'stdSite', 'partNoShort', 'stdReport', 'stdVer', 'impModel', 'impDocNo', 'logFile', 'impCount'] : ['auditTime', 'logAct', 'logWho', 'stdSite', 'logNo', 'partNoShort', 'stdVer', 'auditField', 'auditOld', 'auditNew', 'auditReason']).map(function (k) { return el('th', { text: t(k) }); })));
+    d.rows.forEach(function (r) { body.appendChild(std ? stdRow(r) : repRow(r)); });
+    if (!d.rows.length) body.appendChild(el('tr', {}, [el('td', { colspan: 11, class: 'empty', text: state.data ? t('logEmpty') : state.failed ? '' : t('impReading') })]));
+    var pages = Math.max(1, Math.ceil(d.total / SIZE));
+    $('#count').textContent = state.data ? fill('logCount', { n: d.total, z: zone() }) : ''; $('#page').textContent = fill('logPage', { p: state.page + 1, n: pages });
+    $('#prev').disabled = !state.page; $('#next').disabled = state.page + 1 >= pages;
+    if (state.one) drawOne();
+  }
+  function stdRow(r) {
+    var go = function (e) { e.stopPropagation(); open(r.id, r.ver, r.act); };
+    return el('tr', { 'data-id': r.id, 'data-act': r.act, onclick: go }, [time(r.at), el('td', {}, [act(r.act)]), td(r.act === 'restore' ? t('logServer') : r.who), el('td', { title: siteName(r.site_code), text: r.site_code }),
+      el('td', {}, [el('button', { type: 'button', class: 'link', text: r.partno, onclick: go })]), td(procName(r.process)), td(r.act === 'edit' ? V(r.made_from) + ' → ' + V(r.ver) : V(r.ver)), td(r.model), td(r.doc_no),
+      td(r.source_file, t(r.has_file ? 'logHas' : 'logHasNot')), td(r.items, '', 'num')]);
+  }
+  function repRow(r) {
+    var late = Date.parse(r.saved_at) - Date.parse(r.at) > 600000, f = [].concat(fieldName(r));   // written on the computer earlier than it reached the database
+    return el('tr', { 'data-act': r.act }, [time(r.at, late ? fill('logSavedAt', { t: when(r.saved_at) }) : ''), el('td', {}, [act(r.act)]), td(r.who, r.typed ? fill('logTyped', { n: r.typed }) : ''), el('td', { title: siteName(r.site_code), text: r.site_code }), td(r.form_no, r.gone && r.act !== 'delete' ? t('logGone') : ''), td(r.partno),
+      td(r.rev == null ? '' : 'r' + r.rev), td(f[0], f[1]), td(r.act === 'delete' ? '' : value(r, r.old)), td(r.act === 'delete' ? '' : value(r, r.val)), td(r.reason)]);
+  }
+  /* A path of the report (lib/report.js) in the words of the form; [name, the part of the form it is in]. What is not known is shown as it is. */
+  function fieldName(r) {
+    if (r.act === 'delete') return t('logWhole');
+    if (r.path === 'status') return t('status');
+    if (r.path === 'standard') return t('standard');
+    var m = /^(qual|quant)\.(\d+)\.(\w+)(?:\.(\d+))?$/.exec(r.path);
+    if (m) {
+      var n = { n: Number(m[4]) + 1 }, what = { values: fill('logReading', n), photos: fill('logPhoto', n), typoOk: t('logTypo') + ' ' + fill('logReading', n), note: t('logNote'), result: t('result'), ngQty: t('ngCount'), codes: t('logCodes') }[m[3]];
+      return (r.item || fill('logNth', { n: m[2] })) + ' ' + (what || m[3]);
+    }
+    if (r.path.indexOf('sampling.') === 0) { var s = formCell(r, '@' + r.path.slice(9).replace('.', '')); return [s && s.l ? I.pick(s.l, state.lang) : r.path.slice(9).replace(/^aql\./, 'AQL '), t('sampling')]; }
+    if (r.path.indexOf('blocks.') === 0) return checkName(r);
+    var h = /^header\.(\w+)$/.exec(r.path), f = h && headField(h[1], r);
+    return f ? I.pick(f.l, state.lang) : r.path;
+  }
+  /* The field as the form of that report names it: the same answer is 退貨 on an IQC report and 批退 on an OQC one. The number says which form it is, SF-OQC-261228-0001. */
+  var FORM = { IQC: 'IQC', IPQC1: 'FAI', IPQC2: 'IPQC', FQC: 'FQC', OQC: 'OQC' };
+  function formOf(r) { return FORM[(/(?:^|-)(IQC|IPQC1|IPQC2|FQC|OQC)-/.exec(r.form_no || '') || [])[1]]; }
+  /* A cell of that form, or null. The same key is another check on another form, so without the form there is no guess. */
+  function formCell(r, ref) { var p = formOf(r); try { return p ? TPL.cell(p, ref) : null; } catch (e) { return null; } }
+  /* The fixed checks of the form: 1.毛邊 (外觀檢驗); a remark or a report number of a check carries the name of the check. */
+  function checkName(r) {
+    var m = /^blocks\.(\w+)\.(.+)$/.exec(r.path), b = m && formOf(r) && TPL.blockOf(formOf(r), m[1]); if (!b) return r.path;
+    var L = function (x) { return I.pick(x, state.lang); }, stock = /^ecn(Before|After)$/.test(m[2]), c = stock ? null : formCell(r, m[1] + '.' + m[2]); if (!stock && !c) return r.path;
+    var of = (Array.isArray(b.rows) ? b.rows : []).filter(function (x) { return m[2] === x.k + 'Ref' || m[2] === x.k + 'Desc'; })[0], name = stock ? t(m[2]) : (of ? L(of.l) + ' ' : '') + L(c.l);
+    return [name, name === L(b.l) ? '' : L(b.l)];
+  }
+  function headField(k, r) {
+    var own = formOf(r), all = (own ? [own] : []).concat(TPL.PROCESSES);
+    for (var i = 0; i < all.length; i++) { var T = TPL.T[all[i]], f = (T.header || []).concat(T.sign || []).filter(function (x) { return x.k === k; })[0]; if (f) return f; }
+    return null;
+  }
+  function value(r, v) {
+    if (v == null || v === '') return '';
+    if (r.path === 'status') return { draft: t('draft'), submitted: t('submitted'), amending: t('logAmending') }[v] || String(v);
+    if (/\.photos\./.test(r.path)) return t('logPic');
+    if (/^qual\.\d+\.result$/.test(r.path)) return { pass: t('ok'), fail: t('ng') }[v] || String(v);
+    if (/^qual\.\d+\.codes$/.test(r.path) && Array.isArray(v)) return v.map(function (i) { return TPL.DEFECT_CODES[i] ? (i + 1) + '. ' + I.pick(TPL.DEFECT_CODES[i], state.lang) : String(i); }).join('、');
+    var c = r.path.indexOf('blocks.') === 0 ? formCell(r, r.path.slice(7)) : null;
+    if (c) { var w = { okng: { ok: 'ok', ng: 'ng', na: 'na' }, yesno: { yes: 'yes', no: 'no', na: 'na' }, have: { yes: 'have', no: 'none' } }[c.kind], one = c.kind === 'enum' && TPL.optLabel(c.opts, v); return w && w[v] ? t(w[v]) : one ? I.pick(one, state.lang) : String(v); }
+    var h = /^header\.(\w+)$/.exec(r.path), f = h && headField(h[1], r), o = f && f.opts && TPL.optLabel(f.opts, v); if (o) return I.pick(o, state.lang);
+    return Array.isArray(v) ? v.join('、') : typeof v === 'object' ? JSON.stringify(v) : String(v);
+  }
+
+  /* ---------- one version ---------- */
+  function open(id, ver, a) {
+    var n = ++asked; clearTimeout(typing);
+    return HOST.logOne(id, ver).then(function (d) {
+      if (n !== asked) return;
+      if (!d) return toast(t('logEmpty'));
+      var r = d.row, q = '&site_code=eq.' + encodeURIComponent(r.site_code) + '&partno=eq.' + encodeURIComponent(r.partno) + '&process=eq.' + encodeURIComponent(r.process);
+      // is it in force now? The same rule as on the form and on the standards page
+      return HOST.stdMeta(q).then(function (rows) { d.now = d.deleted_at ? 'logGone' : SS.candidates(rows).some(function (x) { return x.id === r.id; }) ? 'stdInForce' : 'logOldVer'; }, function (e) { console.error(e); d.now = d.deleted_at ? 'logGone' : ''; }).then(function () {
+        if (n !== asked) return;
+        d.act = a || (d.restored ? 'restore' : d.made_from ? 'edit' : 'import'); state.one = d; state.failed = ''; draw(); toTop(); $('#back').focus({ preventScroll: true });
+      });
+    }).catch(function (e) { if (n !== asked) return; console.error(e); toast(t('auditFailed')); });
+  }
+  /* Back to the row it was opened from. The list is read again, which makes new rows: the place is kept through that as well. */
+  function back() {
+    var r = state.one.row, a = state.one.act, at = function () { return $('#std tr[data-id="' + r.id + '"][data-act="' + a + '"] .link'); }; state.one = null; draw(); var b = at(); if (b) b.focus();
+    load(state.page).then(function () { var n = at(); if (n && document.activeElement === document.body) n.focus({ preventScroll: true }); });
+  }
+  function limText(i, v) { return i.kind !== 'quant' || v == null || v === '' ? '' : i.decimals != null ? Number(v).toFixed(i.decimals) : String(v); }
+  function planText(s) { return s ? [s.plan, s.level, s.MA == null ? '' : 'MA ' + s.MA, s.MI == null ? '' : 'MI ' + s.MI].filter(Boolean).join(' · ') : ''; }
+  function noWo(i) { return (i.noWo || []).map(function (k) { return t('woN_' + k); }).join('、'); }
+  function placeName(p, i) { var k = TPL.placeOf(p, i), f = TPL.places(p).filter(function (x) { return x.k === k; })[0]; return f ? I.pick(f.l, state.lang) : k || ''; }
+  function size(n) { return n == null ? '' : n < 1024 * 1024 ? Math.max(1, Math.round(n / 1024)) + ' KB' : (n / 1024 / 1024).toFixed(2) + ' MB'; }
+  function drawOne() {
+    var d = state.one, r = d.row, p = r.process, box = $('#detail'), del = d.act === 'delete'; box.innerHTML = '';
+    function card(title, kids) { return el('div', { class: 'card' }, [el('h2', { text: title })].concat(kids)); }
+    function who(name, mail) { return [name || '', mail && mail !== name ? mail : '']; }
+    box.appendChild(el('div', { class: 'head' }, [el('button', { type: 'button', class: 'btn', id: 'back', text: t('stdBack'), onclick: back }), el('h1', {}, [act(d.act), '　' + [siteName(r.site_code), r.partno, procName(p), V(r.ver)].join(' · ')])]));
+
+    var by = who(d.restored ? t('logServer') : r.created_by, d.created_email), gone = who(d.deleted_by, d.deleted_email);
+    var top = del ? [['logDelAt', when(d.deleted_at)], ['logDelBy', gone[0], gone[1]], ['logMade', when(r.created_at), by[0]]] : [['auditTime', when(r.created_at)], ['logWho', by[0], by[1]], ['stdSite', siteName(r.site_code)]];
+    box.appendChild(el('div', { class: 'card meta' }, top.concat([['logState', d.now ? t(d.now) : '', !del && d.deleted_at ? when(d.deleted_at) + ' ' + d.deleted_by : ''], ['stdName', r.part_name], ['impModel', r.model], ['impDocNo', r.doc_no], ['impRev', [SS.typeName(r.source_type, t), r.doc_rev].filter(Boolean).join(' ')], ['impCount', String((r.items || []).length)], ['sampling', planText(r.sampling)]]).map(function (f) {
+      return el('div', { 'data-k': f[0] }, [el('span', { text: t(f[0]) }), el('b', { text: f[1] || t('logBlank') }), f[2] ? el('small', { text: f[2] }) : null]);
+    })));
+
+    var file = d.file, pdf = /\.pdf$/i.test(r.source_file || '');
+    box.appendChild(card(t('logOrig'), [el('div', { class: 'file' }, [el('div', {}, [el('b', { text: r.source_file || t('logBlank') }), el('span', { class: 'muted', title: file ? file.hash : null, text: file ? [size(file.size), t('logFp') + ' ' + file.hash.slice(0, 12) + '…' + file.hash.slice(-4)].filter(Boolean).join('　') : t('logNoOrig') })]),
+      file && pdf ? el('button', { type: 'button', class: 'btn pri', id: 'fOpen', text: t('logOpen'), onclick: function () { getFile(r, file.hash, true); } }) : null, file ? el('button', { type: 'button', class: 'btn', id: 'fDown', text: t('logDown'), onclick: function () { getFile(r, file.hash, false); } }) : null])]));
+
+    if (d.same.length) box.appendChild(card(t('logSame'), [el('div', { class: 'chips' }, d.same.map(function (x) { return el('button', { type: 'button', class: 'btn', text: x.partno + ' · ' + procName(x.process), onclick: function () { open(x.id, x.ver); } }); }))]));
+
+    if (d.made_from && !d.base) box.appendChild(el('div', { class: 'card muted', text: fill('logNoBase', { v: V(d.made_from) }) }));
+    if (d.base) {
+      var c = QcStdDiff.diff(d.base, r, function (i) { return TPL.placeOf(p, i); }), lines = headLines(c).concat(itemLines(c, p));
+      box.appendChild(card(fill('logDiff', { a: V(d.made_from), b: V(r.ver), n: lines.length }), lines.length ? [el('div', { class: 'scroll' }, [el('table', { id: 'diff' }, [el('colgroup', {}, ['34%', '16%', '25%', '25%'].map(function (w) { return el('col', { style: 'width:' + w }); })),
+        el('thead', {}, [el('tr', {}, ['logItem', 'logWhat', 'logWas', 'logNow'].map(function (k) { return el('th', { text: t(k) }); }))]),
+        el('tbody', {}, lines.map(function (x) { return el('tr', { 'data-k': x[4] }, [td(x[0], x[5]), td(x[1]), el('td', {}, [x[2] ? el('span', { class: x[2] === t('logBlank') ? 'muted' : 'old', text: x[2] }) : null]), el('td', {}, [x[3] ? el('span', { class: x[3] === t('logBlank') ? 'muted' : 'new', text: x[3] }) : null])]); }))])])] : []));
+    }
+
+    box.appendChild(card(t(del ? 'logContentDel' : 'logContent'), [el('div', { class: 'scroll' }, [el('table', { id: 'items' }, [el('colgroup', {}, ['40px', '14%', '', '70px', '82px', '82px', '56px', '14%', '76px'].map(function (w) { return el('col', w ? { style: 'width:' + w } : {}); })),
+      el('thead', {}, [el('tr', {}, ['', 'category', 'item', 'cls', 'lsl', 'usl', 'unit', 'tool', 'impFig'].map(function (k) { return el('th', { text: k ? t(k) : '' }); }))]),
+      el('tbody', {}, (r.items || []).map(function (i, n) {
+        return el('tr', {}, [td(n + 1, '', 'num'), td(i.group), el('td', {}, [i.name || '', noWo(i) ? el('div', { class: 'flag', text: noWo(i) + ' ' + t('impWoNot') }) : null]), td(i.cls), td(limText(i, i.lsl), '', 'num'), td(limText(i, i.usl), '', 'num'), td(i.unit), td(i.method),
+          el('td', {}, [i.fig ? el('button', { type: 'button', class: 'btn sm', 'data-fig': n + 1, text: t('figView'), onclick: function () { QcFigure.show({ src: HOST.figGet(i.fig.h), at: i.fig.at, title: i.name, view: HOST.view, close: t('impClose'), hint: t((i.fig.at || []).length ? 'figMarked' : 'figWhole'), fail: t('figFail') }); } }) : null])]);
+      }))])])]));
+  }
+  /* [item, what, before, after, key, small] */
+  function headLines(c) {
+    var name = { doc_no: 'impDocNo', doc_rev: 'impRev', model: 'impModel', part_name: 'stdName', part_kind: 'stdKind', source_type: 'impSource', source_file: 'impFile', sampling: 'sampling' };
+    function show(k, v) { return (k === 'sampling' ? planText(v) : k === 'part_kind' && v ? t('stdKind_' + v) : k === 'source_type' && v ? SS.typeName(v, t) : v) || t('logBlank'); }
+    return c.head.map(function (h) { return [t('logSelf'), t(name[h.k]), show(h.k, h.was), show(h.k, h.now), h.k]; }).concat(c.order ? [[t('logSelf'), t('logOrder'), '', t('logOrderNew'), 'order']] : []);
+  }
+  function itemLines(c, p) {
+    var name = { name: 'item', group: 'category', cls: 'cls', kind: 'logKind', lsl: 'lsl', usl: 'usl', nominal: 'nominal', unit: 'unit', method: 'tool', samp: 'impSamp', place: 'impPlace', noWo: 'logNoWo', fig: 'impFig', added: 'logAdded', removed: 'logRemoved' };
+    function whole(i) { return [i.group, i.cls, i.kind === 'quant' ? [limText(i, i.lsl), limText(i, i.usl)].join(' ~ ') + ' ' + (i.unit || '') : '', i.method].filter(Boolean).join('、') || i.name; }
+    function show(k, i, o) {
+      var v = /^(lsl|usl|nominal)$/.test(k) ? limText(i, i[k]) : k === 'kind' ? (i.kind === 'quant' ? t('logQuant') : t('ok') + '／' + t('ng')) : k === 'place' ? placeName(p, i) : k === 'noWo' ? noWo(i) : k === 'fig' ? (i.fig ? t(o && o.fig ? 'logFigOther' : 'logFigOn') : '') : i[k];
+      return v || t('logBlank');
+    }
+    return c.items.map(function (x) {
+      return [x.name || '', t(name[x.k]), x.k === 'added' ? '' : x.k === 'removed' ? whole(x.was) : show(x.k, x.was), x.k === 'removed' ? '' : x.k === 'added' ? whole(x.now) : show(x.k, x.now, x.was), x.k, fill('logNth', { n: x.seq })];
+    });
+  }
+
+  /* ---------- the file ---------- */
+  function getFile(r, hash, show) {
+    var tab = null, all = document.querySelectorAll('#fOpen, #fDown'), pdf = /\.pdf$/i.test(r.source_file || '');
+    if (navigator.pdfViewerEnabled === false) show = false;   // set to download PDFs: a tab would stay empty, so save it under its own name
+    if (show) { tab = window.open('', '_blank'); if (!tab) return toast(t('logPopup')); try { tab.opener = null; tab.document.title = r.source_file; tab.document.body.textContent = t('impReading') + '…'; } catch (e) {} }   // at once, while it still counts as a click
+    all.forEach(function (b) { b.disabled = true; });
+    return HOST.srcGet(hash).then(function (buf) {
+      return QcSha256.file(buf).then(function (h) {
+        if (h !== hash) throw Object.assign(new Error('hash ' + h), { say: 'logBadFile' });
+        // the type is set here, never taken from the store: a file that is something else must not run as a page of the QMS
+        var url = URL.createObjectURL(new Blob([buf], { type: pdf ? 'application/pdf' : 'application/octet-stream' }));
+        if (tab) tab.location.replace(url);
+        else { var a = el('a', { href: url, download: r.source_file || hash }); document.body.appendChild(a); a.click(); a.remove(); }
+        setTimeout(function () { URL.revokeObjectURL(url); }, 300000);
+      });
+    }).catch(function (e) { console.error(e); if (tab) tab.close(); toast(t(e && e.say || 'logFileFail')); }).then(function () { all.forEach(function (b) { b.disabled = false; }); });
+  }
+
+  /* ---------- start ---------- */
+  var typing = 0;
+  function setLang(l) { if (l === state.lang) return; state.lang = l; draw(); }
+  function boot() {
+    if (HOST) { document.body.classList.add('embed'); new ResizeObserver(function () { HOST.height(Math.ceil(document.body.getBoundingClientRect().height)); }).observe(document.body); }
+    ['#fFrom', '#fTo', '#fWho', '#fAct', '#fSite'].forEach(function (s) { $(s).onchange = function () { load(0); }; });
+    $('#fPart').oninput = function () { clearTimeout(typing); typing = setTimeout(function () { load(0); }, 250); };
+    $('#fClear').onclick = function () { ['#fFrom', '#fTo', '#fWho', '#fAct', '#fSite', '#fPart'].forEach(function (s) { $(s).value = ''; }); clearTimeout(typing); load(0); };
+    $('#prev').onclick = function () { load(state.page - 1); }; $('#next').onclick = function () { load(state.page + 1); }; $('#retry').onclick = function () { load(state.page); };
+    document.querySelectorAll('[data-tab]').forEach(function (b) { b.onclick = function () { if (state.tab === b.dataset.tab) return; state.tab = b.dataset.tab; state.data = null; $('#fWho').value = $('#fAct').value = ''; draw(); load(0); }; });
+    draw(); return load(0).then(function () { state.ready = true; });
+  }
+  window.QcLogPage = { state: state, setLang: setLang, reload: function () { return state.one ? Promise.resolve() : load(state.page); } };
+  boot().catch(function (e) { console.error(e); toast(String(e)); });
+})();
+</script>
+</body>
+</html>

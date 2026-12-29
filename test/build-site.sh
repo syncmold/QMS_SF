@@ -7,4 +7,4 @@ OUT=dist-test; [ -z "${QMS_LOCAL_KEY:-}" ] || OUT=dist-local
 rm -rf "$OUT"
 bash test/build-test.sh
 mkdir -p "$OUT/qc-report"
-cp -r qc-report/entry.html qc-report/standards.html qc-report/lib qc-report/vendor "$OUT/qc-report/"
+cp -r qc-report/entry.html qc-report/standards.html qc-report/audit.html qc-report/lib qc-report/vendor "$OUT/qc-report/"

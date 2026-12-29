@@ -33,6 +33,11 @@ const ALL = Object.keys(WHO).concat('stranger', 'anon'), OTHERS = ALL.filter((k)
     create schema auth; create table auth.users (id uuid primary key, email text);
     create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
     grant usage on schema auth, public to anon, authenticated, service_role; grant execute on function auth.uid() to anon, authenticated, service_role;`);
+  // Storage：表和規則照 Supabase 的樣子，檔案本身不在這裡測（真的上傳測在 test/audit-live-test.js）
+  await db.exec(`create schema storage; create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
+    create table storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text references storage.buckets, name text, version text, metadata jsonb, unique (bucket_id, name));
+    alter table storage.objects enable row level security; alter table storage.buckets enable row level security;
+    grant usage on schema storage to anon, authenticated, service_role; grant all on storage.objects, storage.buckets to anon, authenticated, service_role;`);
   // 新表在 Supabase 預設就開放給這兩個角色，這裡照樣，才測得出「忘了收回」
   await db.exec('alter default privileges in schema public grant all on tables to anon, authenticated; alter default privileges in schema public grant all on sequences to anon, authenticated;');
   await db.exec(read('test/TEST_00_schema.sql'));
@@ -67,7 +72,9 @@ const ALL = Object.keys(WHO).concat('stranger', 'anon'), OTHERS = ALL.filter((k)
     });
     return out;
   };
-  const wipe = () => db.exec('delete from qms_sf_standards; delete from qms_sf_standards_deleted');   // 刪過的版次號不重用，要兩張一起清
+  // 紀錄上了鎖（QMS_SF_09），清測試資料要先解開。刪過的版次號不重用，要兩張一起清
+  const unlocked = (t, sql) => db.exec(`alter table ${t} disable trigger user; ${sql}; alter table ${t} enable trigger user`);
+  const wipe = () => unlocked('qms_sf_standards_deleted', 'delete from qms_sf_standards; delete from qms_sf_standards_deleted');
   const canImport = async (who) => { const r = await as(who, 'select qms_sf_can_import() v'); return !r.err && r.rows[0].v; };
   const STD = "insert into qms_sf_standards (partno,process,source_type,items,created_by) values ('P1','IQC','SIP','[{}]','別人的名字') returning created_by";
 
@@ -227,7 +234,10 @@ const ALL = Object.keys(WHO).concat('stranger', 'anon'), OTHERS = ALL.filter((k)
     ok(code(await sign('supervisor', r3, 'reviewer')) === 'sf-sign:own-report', '舊報告：檢驗員欄是本人名字也不能簽');
     ok(code(await sign('gtLook', r3, 'approver')) === 'ok' && code(await sign('dto', r3, 'reviewer')) === 'ok', '跨廠查得到的「修改」、系統管理員可以簽');
     await db.exec('delete from qms_sf_signoffs; delete from qms_sf_report_editors; delete from qms_fai_records');
+    ok((await db.query("select count(*)::int n from qms_sf_audit where entry->>'path'='deleted'")).rows[0].n === 4, '刪掉的報告各記一筆'); await unlocked('qms_sf_audit', 'delete from qms_sf_audit');
   }
+
+  await require('./audit-log-cases.js')({ db, as, ok, WHO, ALL, SYS, NOTSYS, IMPORT, uid, wipe, unlocked, read });
 
   console.log('• 稽核紀錄、沒登入的人、漏掉的表');
   await db.exec(`insert into qms_fai_records (local_key,header) values ('k','{"sf":{"audit":[{"at":1}]}}')`);

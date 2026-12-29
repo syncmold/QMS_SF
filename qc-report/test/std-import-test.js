@@ -51,6 +51,7 @@ same('左/右高低差规格：+90°~+92°/-90°~-92°', '左高低差 90 92 ° 
 same('-0.3~+0.2A狀態 -0.3+~0.7B狀態', 'A狀態 -0.3 0.2  | B狀態 -0.3 0.7 ');
 same('方板天側到鐵卡勾距離120.9+/-0.1mm', '方板天側到鐵卡勾距離 120.8 121 mm');   // the drawing writes ± as +/-
 
+let paper = null;   // the made-up page, used once more in the browser
 console.log('• SIP 版面：少了左框線、編號和間隙表畫成圖、繁簡重複');
 (() => {
   // a made-up page: the table on the right, the GAP & STEP list on the left
@@ -71,7 +72,7 @@ console.log('• SIP 版面：少了左框線、編號和間隙表畫成圖、�
     ['甲件&乙件', '乙件&丙件', '丙件&丁件', '丁件&戊件', '戊件合模線'].forEach((s, i) => t(s, 150, 530 + i * 20));
     if (ocr) ocr(g); return g;
   };
-  const run = (g) => SIPJS.parse([g], 'x.pdf'), raw = page(), first = run(raw);
+  const run = (g) => SIPJS.parse([g], 'x.pdf'), raw = page(), first = run(raw); paper = page;
   ok(first.items.every((i) => /^(外觀|功能|尺寸|實配|圖面註記)$/.test(i.group)), '分組不混入圖面文字 ' + first.items.map((i) => i.group).join());
   ok(first.items.filter((i) => /油污/.test(i.name)).length === 1, '繁簡同一句只留一項');
   // two pages: the notes of the first page's picture stand at the end of the first page, not after the last page
@@ -562,6 +563,77 @@ const SIP = process.env.SIP || found, SIDE = process.env.SIP_SIDEWAYS || '';   /
     await p.goto(B + 'entry.html'); await p.waitForFunction(() => window.QcApp && QcApp.state.r); await part('FQC', 'T-V'); await p.waitForTimeout(80);
     const fq = await p.evaluate(() => { const r = QcApp.state.r; return r.items.map((i) => i.place + (i.kind === 'quant' ? ':' + r.quant[i.seq].values.length : '')).join() + ' | ' + [...document.querySelectorAll('#sheet [data-std]')].map((b) => b.dataset.std + b.textContent).join(); });
     ok(fq === 'gap:5,func:5,func:5,appear.a1,appear.a5,appear.a8,appear.a8 | appear.a1≡1,appear.a5≡1,appear.a8≡2', '填表照廠區選的位置 ' + fq);
+    console.log('• 文字辨識失敗：說得出來、可以重讀，不當成圖紙');
+    {
+      // a made-up SIP as a scan: one picture per page, no text in the file
+      const pdfOf = (jpg, w, h, n) => {
+        const parts = [], off = []; let at = 0; const put = (x) => { x = Buffer.isBuffer(x) ? x : Buffer.from(x, 'latin1'); parts.push(x); at += x.length; }, obj = (i, ...x) => { off[i] = at; put(i + ' 0 obj\n'); x.forEach(put); put('\nendobj\n'); };
+        const kids = Array.from({ length: n }, (_, k) => k + 5), draw = 'q 842 0 0 595 0 0 cm /I Do Q';
+        put('%PDF-1.4\n'); obj(1, '<</Type/Catalog/Pages 2 0 R>>'); obj(2, '<</Type/Pages/Count ' + n + '/Kids[' + kids.map((k) => k + ' 0 R').join(' ') + ']>>');
+        obj(3, '<</Type/XObject/Subtype/Image/Width ' + w + '/Height ' + h + '/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ' + jpg.length + '>>\nstream\n', jpg, '\nendstream'); obj(4, '<</Length ' + draw.length + '>>\nstream\n' + draw + '\nendstream');
+        kids.forEach((k) => obj(k, '<</Type/Page/Parent 2 0 R/MediaBox[0 0 842 595]/Resources<</XObject<</I 3 0 R>>>>/Contents 4 0 R>>'));
+        const x = at, size = n + 5; put('xref\n0 ' + size + '\n0000000000 65535 f \n'); for (let i = 1; i < size; i++) put(String(off[i]).padStart(10, '0') + ' 00000 n \n'); put('trailer<</Size ' + size + '/Root 1 0 R>>\nstartxref\n' + x + '\n%%EOF'); return Buffer.concat(parts);
+      };
+      const c2 = await b.newContext({ viewport: { width: 1500, height: 950 } }), hit = []; let stop = () => null;   // stop: which file of the recognition does not come this time ('abort') or comes as an error page (404)
+      await c2.route(B + '**', (r) => {
+        const u = decodeURIComponent(new URL(r.request().url()).pathname), f = path.join(ROOT, u), how = /\/vendor\/ocr\//.test(u) ? stop(path.basename(u)) : null; if (how) hit.push(path.basename(u));
+        return how === 'abort' ? r.abort('failed') : how || !fs.existsSync(f) ? r.fulfill({ status: 404, body: '<html>not found</html>' }) : r.fulfill({ path: f, contentType: TY[path.extname(f)] || 'application/octet-stream' });
+      });
+      const once = (re, how) => { let n = 0; hit.length = 0; stop = (f) => (re.test(f) && !n++ ? how || 'abort' : null); }, q = await c2.newPage(), bad = []; q.setDefaultTimeout(30000); q.on('pageerror', (e) => bad.push(String(e.stack)));
+      const jpg = Buffer.from((await q.evaluate(() => {
+        const W = 3368, H = 2380, c = document.createElement('canvas'), g = c.getContext('2d'); c.width = W; c.height = H; g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.strokeStyle = g.fillStyle = '#000'; g.lineWidth = 4;
+        const T = (s, x, y, z) => { g.font = (z || 34) + 'px "Noto Sans TC", "Noto Sans CJK TC", "Microsoft JhengHei", sans-serif'; g.fillText(s, x, y); }, R = (...a) => g.strokeRect(...a), X = [1700, 1960, 2760, 3000, 3260];
+        T('成品檢驗規範書', 1400, 100, 64); [['文件編號', 'QA-000'], ['版本', 'A1'], ['機種', 'DEMO'], ['料號', 'TEST-0001']].forEach((a, i) => { R(100 + i * 780, 150, 240, 90); R(340 + i * 780, 150, 540, 90); T(a[0], 120 + i * 780, 208); T(a[1], 360 + i * 780, 208); });
+        [['類別', '檢驗標準', '檢驗方法', '抽樣數'], ['尺寸', '117.6±0.1', '卡尺', '5'], ['尺寸', '32.5±0.1', '卡尺', '5'], ['尺寸', '8.0±0.2', '卡尺', '5'], ['尺寸', '45.2±0.3', '卡尺', '5'], ['外觀', '不可有刮傷', '目視', '5']].forEach((r, j) => r.forEach((s, i) => { R(X[i], 300 + j * 110, X[i + 1] - X[i], 110); T(s, X[i] + 24, 370 + j * 110); }));
+        R(100, 300, 1600, 1900); R(500, 800, 800, 700); T('117.6±0.1', 800, 780); T('32.5±0.1', 1320, 1150); return c.toDataURL('image/jpeg', 0.9);
+      })).split(',')[1], 'base64'), scan = { name: 'demo-scan.pdf', mimeType: 'application/pdf', buffer: pdfOf(jpg, 3368, 2380, 1) };
+      const read = async (f) => { await q.goto(B + 'standards.html'); await q.waitForFunction(() => window.QcStdPage && QcStdPage.state.ready); await q.click('#btnStd'); if (f) await f(); };
+      const rest = async () => { await q.waitForTimeout(200); await q.waitForFunction(() => !QcStdImport.state().busy && !/%/.test(document.querySelector('#impFiles').innerText), null, { timeout: 300000 }); await q.waitForTimeout(50); };
+      const look = () => q.evaluate(() => { const d = QcStdImport.state().docs[0] || {}, tr = document.querySelectorAll('#impFiles tr')[1], td = tr ? [...tr.cells].map((x) => x.innerText.trim()) : []; return { state: d.state, type: d.type, n: d.doc ? d.doc.items.length : null, src: td[1], count: td[4], say: td[6] || '', again: tr ? tr.querySelectorAll('button[data-again]').length : 0, save: !document.querySelector('#impSave').disabled, err: d.error || '' }; });
+      const cols = () => q.evaluate(() => [...document.querySelectorAll('#impFiles th')].map((x) => Math.round(x.getBoundingClientRect().left)).join());
+      const failed = (r) => r.state === 'fail' && r.n === null && !r.src && !r.count && /讀取失敗/.test(r.say) && /文字辨識/.test(r.say) && !/fetch|Error|wasm|http/i.test(r.say) && r.again === 1 && !r.save;
+      // the first request is lost, the next one would work: this is how a SIP became a drawing without a word
+      once(/^ort\.wasm\.min\.mjs$/); await read(); await q.setInputFiles('#impPick', [scan]); await rest(); let r = await look();
+      ok(hit.length === 1 && failed(r), '元件第一次沒載進來：顯示失敗、沒有帶出項目、不寫圖紙 ' + JSON.stringify(r));
+      const says = {}; for (const l of ['cn', 'vi', 'th', 'tw']) { await q.evaluate((x) => QcStdPage.setLang(x), l); await q.waitForTimeout(60); says[l] = (await look()).say; for (const w of [1632, 1248, 992, 811]) { await q.setViewportSize({ width: w, height: 950 }); await q.waitForTimeout(40); const m = await q.evaluate(() => { const x = document.querySelector('#impFiles'), y = x.querySelector('button[data-again]'); return { over: x.scrollWidth - x.clientWidth, cut: y ? y.scrollWidth - y.clientWidth : -1, line: y ? Math.round(y.getBoundingClientRect().height) : 0 }; }); ok(m.over <= 0 && m.cut <= 0 && m.cut > -1 && m.line < 34, l + ' 寬 ' + w + ' 失敗的說明和按鈕都看得到 ' + JSON.stringify(m)); } }
+      await q.setViewportSize({ width: 1500, height: 950 }); ok(new Set(Object.values(says)).size === 4 && Object.values(says).every((x) => x && !/imp[A-Z]\w+/.test(x)), '切換語言，失敗的檔案還在，四種語言都有說明 ' + JSON.stringify(says));
+      const before = await cols();
+      // lost again in another place: what broke once must not stand in the way of the next try
+      if (r.again) {
+        once(/^ort-wasm-simd-threaded\.mjs$/); await q.click('[data-again]'); await rest(); r = await look(); ok(hit.length === 1 && failed(r), '重讀時又失敗，還是失敗，還能再試 ' + JSON.stringify(r));
+        stop = () => null; const t0 = Date.now(); await q.click('[data-again]'); await rest(); r = await look(); console.log('  重讀 ' + Math.round((Date.now() - t0) / 1000) + ' 秒 ' + JSON.stringify(r));
+        ok((await cols()) === before, '失敗的說明出現或消失，清單的欄位都不移動 ' + before + ' / ' + (await cols()));
+        ok(r.state === 'ok' && r.type === 'SIP' && r.n >= 5 && r.src === 'SIP' && !r.err && !r.again && /^請確認$/.test(r.say), '按重新讀取就讀出來，是 SIP ' + JSON.stringify(r));
+        await q.evaluate(() => { QcStdImport.state().docs[0].groups[0].nos = 'SAS.0000000.11GN, S52.0000000.1BG01'; QcStdPage.setLang('cn'); QcStdPage.setLang('tw'); });
+        for (const w of [1500, 1078, 992, 811]) {
+          await q.setViewportSize({ width: w, height: 950 }); await q.waitForTimeout(40);
+          const two = await q.evaluate(() => { const n = document.querySelectorAll('#impFiles tr')[1].cells[2].firstChild; return [...n.data.matchAll(/[A-Z0-9.]+/g)].filter((m) => { const r = document.createRange(); r.setStart(n, m.index); r.setEnd(n, m.index + m[0].length); return new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size > 1; }).map((m) => m[0]); });
+          ok(!two.length, '寬 ' + w + ' 清單的料號不會從中間斷開 ' + two.join());
+        }
+        await q.setViewportSize({ width: 1500, height: 950 });
+      } else ok(false, '沒有重新讀取的按鈕');
+      // an error page instead of the list of characters: without a check everything "reads" as nothing
+      once(/^keys\.txt$/, 404); await read(); await q.setInputFiles('#impPick', [scan]); await rest(); r = await look(); ok(hit.length === 1 && failed(r), '字表拿到錯誤頁：顯示失敗，不是 0 項的圖紙 ' + JSON.stringify(r));
+      // a drawing: the look for a SIP went well, reading the drawing itself did not
+      await read(); await q.evaluate(() => { let k = 0; QcScan.head = () => false; QcOcr.read = () => (k++ < 2 ? Promise.resolve([]) : Promise.reject(Object.assign(new Error('lost'), { ocr: true }))); }); stop = () => null; await q.setInputFiles('#impPick', [scan]); await rest(); r = await look(); ok(failed(r), '掃描的圖紙讀到一半失敗：也是失敗、可以重讀，不寫圖紙 ' + JSON.stringify(r));
+      // the program that reads scans did not come at all
+      await read(); await q.evaluate(() => { window.QcScan = undefined; }); stop = () => null; await q.setInputFiles('#impPick', [scan]); await rest(); r = await look(); ok(failed(r), '讀掃描檔的程式沒載入：顯示失敗，不當成圖紙 ' + JSON.stringify(r));
+      // a SIP with text: what stands in it as a drawing could not be read. The rest is brought in, and the page is named
+      const three = { name: 'demo-text.pdf', mimeType: 'application/pdf', buffer: pdfOf(jpg, 3368, 2380, 3) }, sheets = [1, 2, 3].map((k) => paper((g) => { g.rotation = 0; g.texts.find((t) => t.s === '177.0±0.3').s = (170 + k) + '.0±0.3'; }));
+      const mixed = async (boxes, stub) => {
+        await read(); await q.evaluate(([l, boxes]) => { const own = (x) => JSON.parse(JSON.stringify(x)); QcSip.readPage = (P, pg) => Promise.resolve(own(l[pg.pageNumber - 1])); let k = 0; QcScan.untexted = () => (boxes.indexOf(++k) >= 0 ? [{ l: 610, t: 245, r: 690, b: 275 }] : []); }, [sheets, boxes]);
+        if (stub) await q.evaluate(stub); await q.setInputFiles('#impPick', [three]); await rest();
+        return q.evaluate(() => { const d = QcStdImport.state().docs[0], w = (k) => (d.doc ? d.doc.warnings : []).filter((x) => x.k === k).map((x) => x.page).join(' + '), h = (k) => { const e = document.querySelector('#impHints [data-k="' + k + '"]'); return e ? e.innerText.replace(/\s*×\s*$/, '').trim() : ''; }; return { state: d.state, type: d.type, n: d.doc && d.doc.items.length, drawn: w('drawnUnread'), gap: w('gapUnread'), sayDrawn: h('drawnUnread'), sayGap: h('gapUnread'), tries: window.tries }; });
+      };
+      stop = () => 'abort'; let m = await mixed([2]);
+      ok(m.state === 'ok' && m.type === 'SIP' && m.n >= 8 && m.drawn === '2' && /畫成圖的字/.test(m.sayDrawn) && /（2）$/.test(m.sayDrawn), '有文字的 SIP：畫成圖的字沒讀到，上方寫出是哪一頁 ' + JSON.stringify(m));
+      ok(m.gap === '1, 2, 3' && /（1、2、3）$/.test(m.sayGap), '間隙表沒讀到，也寫出是哪幾頁 ' + JSON.stringify(m.gap));
+      await q.click('#impHints [data-k="drawnUnread"] .link >> nth=-1'); ok(await q.evaluate(() => { const tr = document.activeElement.closest('tr[data-i]'); return !!tr && QcStdImport.state().docs[0].doc.items[+tr.dataset.i].page === '2'; }), '點頁次，跳到那一頁的項目');
+      m = await mixed([2, 3], () => { window.tries = 0; QcOcr.box = () => (window.tries++ ? Promise.resolve({ s: '測試文字', score: 0.99 }) : Promise.reject(new Error('lost once'))); });
+      ok(m.drawn === '2' && m.tries === 2, '一頁失敗，後面的頁照讀，只提示失敗的那一頁 ' + JSON.stringify(m));
+      m = await mixed([]); ok(m.state === 'ok' && !m.drawn && !m.sayDrawn, '沒有畫成圖的字，就不提示 ' + JSON.stringify(m));
+      ok(!bad.length, '沒有程式錯誤 ' + bad.slice(0, 2).join(' | ')); await c2.close();
+    }
     if (!SIP) { console.log('  沒有 SIP 檔，跳過匯入測試'); throw 'skip'; }
     console.log('• SIP → 確認 → 存檔 → 依料號自動帶入');
     await toStd(); await p.click('#btnStd');
