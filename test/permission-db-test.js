@@ -246,7 +246,7 @@ const ALL = Object.keys(WHO).concat('stranger', 'anon'), OTHERS = ALL.filter((k)
   const tables = (await db.query("select c.relname t, c.relrowsecurity rls from pg_class c where c.relnamespace='public'::regnamespace and c.relkind='r' order by 1")).rows;
   ok(tables.every((x) => x.rls || /^mhr_/.test(x.t)), '每張表都開了 RLS：' + tables.filter((x) => !x.rls).map((x) => x.t));
   // 每張 QMS 表都要在這裡：records＝登入者都能寫的檢驗紀錄；其餘上面各有測試
-  const KNOWN = { records: ['qms_fai_records', 'qms_cpk_records', 'qms_part_specs', 'qms_ncr_records'], tested: ['qms_site_config', 'qms_supplier_list', 'qms_oms_people', 'oms_factories', 'qms_profiles', 'qms_sf_standards', 'qms_sf_standards_deleted', 'qms_sf_figures', 'qms_sf_sysadmins', 'qms_sf_std_viewers', 'qms_sf_audit', 'qms_sf_signoffs', 'qms_sf_report_editors'] };
+  const KNOWN = { records: ['qms_fai_records', 'qms_cpk_records', 'qms_part_specs', 'qms_ncr_records'], tested: ['qms_site_config', 'qms_supplier_list', 'qms_oms_people', 'oms_factories', 'qms_profiles', 'qms_sf_standards', 'qms_sf_standards_deleted', 'qms_sf_figures', 'qms_sf_sysadmins', 'qms_sf_std_viewers', 'qms_sf_audit', 'qms_sf_signoffs', 'qms_sf_report_editors', 'qms_sf_form_nos'] };
   const unknown = tables.map((x) => x.t).filter((t) => !/^mhr_/.test(t) && !KNOWN.records.concat(KNOWN.tested).includes(t));
   ok(!unknown.length, '有表沒說明誰能寫，請補上測試：' + unknown);
   for (const { t } of tables) if (t !== 'qms_site_config' && t !== 'oms_factories') ok((await as('anon', `select * from ${t}`)).rows.length === 0, '沒登入讀不到 ' + t);
