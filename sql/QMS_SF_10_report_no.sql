@@ -5,12 +5,13 @@
 create index if not exists qms_sf_audit_form_no on public.qms_sf_audit (form_no text_pattern_ops);
 
 -- 這個開頭（例 SF-OQC-261229-）用過的最大流水號，沒有就是 0
+-- 用 ~>=~、~<=~ 比範圍，不用 starts_with：開頭是參數時 starts_with 用不到索引，每次送出都會掃整張紀錄表
 create or replace function public.qms_sf_last_no(p_prefix text) returns integer
 language sql stable security definer set search_path = '' as $$
   select coalesce(max(right(n.form_no, 4)::integer), 0)
-  from (select r.form_no from public.qms_fai_records r where starts_with(r.form_no, p_prefix)
+  from (select r.form_no from public.qms_fai_records r where r.form_no ~>=~ (p_prefix || '0000') and r.form_no ~<=~ (p_prefix || '9999')
         union all
-        select a.form_no from public.qms_sf_audit a where starts_with(a.form_no, p_prefix)) n
+        select a.form_no from public.qms_sf_audit a where a.form_no ~>=~ (p_prefix || '0000') and a.form_no ~<=~ (p_prefix || '9999')) n
   where length(n.form_no) = length(p_prefix) + 4 and right(n.form_no, 4) ~ '^[0-9]{4}$'
 $$;
 revoke all on function public.qms_sf_last_no(text) from public, anon;
