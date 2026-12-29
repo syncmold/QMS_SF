@@ -243,16 +243,16 @@
     var list = state.groups.filter(function (g) {
       return (!p || g.process === p) && (!st || g.site === st) && (!kd || g.use.some(function (u) { return (u.part_kind || '') === kd; })) && (!q || [g.partno].concat(g.all.map(function (r) { return [r.part_name || r.title, r.model, r.source_file || r.source, r.doc_no].join(' '); })).join(' ').toUpperCase().indexOf(q) >= 0);
     });
-    list.forEach(function (g) {
-      g.use.forEach(function (u) {
-        var go = function () { state.open = g; show(u); toTop(); };
-        tb.appendChild(el('tr', { class: 'pickable', 'data-key': g.partno + '|' + g.process, 'data-site': g.site, onclick: go }, [
-          plants ? el('td', { class: 'txt nw', title: siteName(g.site), text: g.site }) : null,
-          el('td', { class: 'txt nw' }, [el('button', { type: 'button', class: 'link', text: g.partno, onclick: function (e) { e.stopPropagation(); go(); } })]),
-          el('td', { class: 'txt', text: u.part_name || u.title || '' }), el('td', { class: 'txt nw', 'data-kind': u.part_kind || '', text: u.part_kind ? t('stdKind_' + u.part_kind) : '—' }), el('td', { class: 'txt', text: u.model || '' }), el('td', { class: 'txt nw', text: procName(g.process) }),
-          el('td', { class: 'txt nw', text: source(u) }), el('td', { class: 'txt nw', text: u.doc_rev || '' }), el('td', { class: 'txt', text: verText(u) }), el('td', { class: 'num', text: String(g.all.length) }),
-          el('td', { class: 'txt', text: u.created_by || '' }), el('td', { class: 'txt nw', text: when(u.created_at) })]));
-      });
+    /* The last imported or changed first, by the time the line shows. Saved together (one file, several reports) is the same time: those stay by part number. */
+    var lines = []; list.forEach(function (g) { g.use.forEach(function (u) { lines.push({ g: g, u: u, at: Date.parse(u.created_at) || 0 }); }); });
+    lines.sort(function (a, b) { return b.at - a.at; }).forEach(function (l) {
+      var g = l.g, u = l.u, go = function () { state.open = g; show(u); toTop(); };
+      tb.appendChild(el('tr', { class: 'pickable', 'data-key': g.partno + '|' + g.process, 'data-site': g.site, onclick: go }, [
+        plants ? el('td', { class: 'txt nw', title: siteName(g.site), text: g.site }) : null,
+        el('td', { class: 'txt nw' }, [el('button', { type: 'button', class: 'link', text: g.partno, onclick: function (e) { e.stopPropagation(); go(); } })]),
+        el('td', { class: 'txt', text: u.part_name || u.title || '' }), el('td', { class: 'txt nw', 'data-kind': u.part_kind || '', text: u.part_kind ? t('stdKind_' + u.part_kind) : '—' }), el('td', { class: 'txt', text: u.model || '' }), el('td', { class: 'txt nw', text: procName(g.process) }),
+        el('td', { class: 'txt nw', text: source(u) }), el('td', { class: 'txt nw', text: u.doc_rev || '' }), el('td', { class: 'txt', text: verText(u) }), el('td', { class: 'num', text: String(g.all.length) }),
+        el('td', { class: 'txt', text: u.created_by || '' }), el('td', { class: 'txt nw', text: when(u.created_at) })]));
     });
     if (!list.length) tb.appendChild(el('tr', {}, [el('td', { colspan: 12, class: 'txt muted', text: t('stdEmpty') })]));
   }

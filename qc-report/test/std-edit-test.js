@@ -168,9 +168,23 @@ async function remove(browser) {
   await x.end('刪除');
 }
 
+async function order(browser) {
+  console.log('• 清單：最新匯入或修改的在最上面');
+  const at = (id, partno, process, created_at, more) => row(id, 1, Object.assign({ partno, process, created_at }, more));
+  const x = await open(browser, [at(1, 'P-A', 'FQC', '2026-12-22T01:00:00+00:00'), at(2, 'P-C', 'OQC', '2026-12-24T08:18:00.5+00:00'), at(3, 'P-C', 'FQC', '2026-12-24T08:18:00.5+00:00'), at(4, 'P-B', 'FQC', '2026-12-24T08:18:00.5+00:00'),
+    at(5, 'P-D', 'FQC', '2026-12-28T03:20:00+00:00', { model: 'M1' }), at(6, 'P-D', 'FQC', '2026-12-21T00:00:00+00:00', { ver: 2, model: 'M2' }), at(7, 'P-E', 'FQC', '2026-12-28T10:00:00+08:00')]), { p } = x;
+  const list = () => p.evaluate(() => [...document.querySelectorAll('#stds tr[data-key]')].map((r) => r.dataset.key + ' ' + r.cells[r.cells.length - 1].innerText.slice(0, 10)));
+  const was = ['P-D|FQC 2026-12-28', 'P-E|FQC 2026-12-28', 'P-B|FQC 2026-12-24', 'P-C|FQC 2026-12-24', 'P-C|OQC 2026-12-24', 'P-A|FQC 2026-12-22', 'P-D|FQC 2026-12-21'];
+  eq(await list(), was, '照時間由新到舊，同時存的照料號、報告；同料號兩個機種各照自己的時間'); await x.shot('8_order');
+  await p.selectOption('#proc', 'FQC'); eq(await list(), was.filter((k) => /FQC/.test(k)), '篩選後順序一樣'); await p.selectOption('#proc', '');
+  await p.click('#stds tr[data-key="P-A|FQC"] button.link'); await p.click('#btnEdit'); await x.cell(0, 'usl').fill('10.2'); await p.click('#edSave'); await p.waitForFunction(() => !QcStdPage.state.edit && !QcStdPage.state.saving); await p.click('#btnBack');
+  eq((await list()).map((k) => k.split(' ')[0]), ['P-A|FQC', 'P-D|FQC', 'P-E|FQC', 'P-B|FQC', 'P-C|FQC', 'P-C|OQC', 'P-D|FQC'], '改過的跳到最上面');
+  await x.end('清單順序');
+}
+
 (async () => {
   const browser = await chromium.launch(process.env.BROWSER ? { channel: process.env.BROWSER } : {});
-  for (const f of [change, fields, leaving, remove, careful, fits]) await f(browser).catch((e) => { fails++; console.log('  CRASH ' + f.name, e.stack); });
+  for (const f of [change, fields, leaving, remove, order, careful, fits]) await f(browser).catch((e) => { fails++; console.log('  CRASH ' + f.name, e.stack); });
   await browser.close();
   console.log((fails ? 'FAILED ' : 'PASSED ') + (checks - fails) + '/' + checks); process.exit(fails ? 1 : 0);
 })();
