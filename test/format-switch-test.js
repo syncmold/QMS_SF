@@ -196,10 +196,12 @@ async function open(browser, form, supplier) {
         if (SHOTS) fs.writeFileSync(path.join(SHOTS, 'export.pdf'), pdf);
         ok(await page.isVisible('#tab-hist') && (await fr().evaluate(() => QcApp.state.r.header.partNo)) === 'PN-DRAFT' && (await page.evaluate(() => [...document.querySelectorAll('iframe[title="pdf"]')].map((f) => f.contentDocument.getElementById('pdfSheet').children.length).join())) === '0', 'PDF 不離開查詢、不動到填一半的那張，畫外的版面清掉');
         // 抬頭是那張報告的廠區，不是匯出的人的（登入的是 SH）；沒有正式名稱的廠用系統裡的名稱，管理員沒選廠區送出的（ADMIN）留空，不會變成別廠
-        for (const [site, lang, want] of [['SF', 'zh-TW', '蘇州富鴻齊電子有限公司'], ['JS', 'zh-TW', '中山市富鴻齊電子有限公司'], ['JS', 'zh-CN', '中山市富鸿齐电子有限公司'], ['JS', 'vi', '中山市富鴻齊電子有限公司'], ['CF', 'zh-TW', '重慶富鴻齊電子有限公司'], ['FF', 'zh-CN', '福州富鸿齐电子有限公司'], ['VN', 'vi', 'Công ty TNHH Syncmold Việt Nam'], ['SH', 'zh-TW', '信鋐'], ['ADMIN', 'zh-TW', ''], ['toString', 'zh-TW', '']]) {
+        for (const [site, lang, want] of [['ADMIN', 'zh-TW', ''], ['SF', 'zh-TW', '蘇州富鴻齊電子有限公司'], ['JS', 'zh-TW', '中山市富鴻齊電子有限公司'], ['JS', 'zh-CN', '中山市富鸿齐电子有限公司'], ['JS', 'vi', '中山市富鴻齊電子有限公司'], ['CF', 'zh-TW', '重慶富鴻齊電子有限公司'], ['FF', 'zh-CN', '福州富鸿齐电子有限公司'], ['VN', 'vi', 'Công ty TNHH Syncmold Việt Nam'], ['SH', 'zh-TW', '信鋐'], ['toString', 'zh-TW', '']]) {
           await page.evaluate(([k, s, l]) => { const d = JSON.parse(localStorage.getItem(k)); d.site = s; localStorage.setItem(k, JSON.stringify(d)); setLang(l); }, [SENT, site, lang]);
-          const [f] = await Promise.all([page.waitForEvent('download'), page.evaluate((k) => sfExportRecord(k, 'xlsx'), SENT)]), w = new (require(path.join(ROOT, 'qc-report/vendor/exceljs.min.js')).Workbook)();
-          await w.xlsx.load(fs.readFileSync(await f.path())); const top = String(w.worksheets[0].getCell(1, 1).value || '');
+          // 只讀產出的檔案內容，不真的下載：不是使用者按出來的下載連續超過 10 個，Chromium 會擋
+          await fr().evaluate(() => { window.__lastExport = null; window.__click = window.__click || HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = () => {}; });
+          await page.evaluate((k) => sfExportRecord(k, 'xlsx'), SENT); await fr().waitForFunction(() => window.__lastExport, null, { timeout: 15000 });
+          const top = await fr().evaluate(async () => { HTMLAnchorElement.prototype.click = window.__click; const w = new ExcelJS.Workbook(); await w.xlsx.load(window.__lastExport.buf); return String(w.worksheets[0].getCell(1, 1).value || ''); });
           // PDF 和列印畫的是同一張：打開那張單、印出來看第一列
           const paperTop = await page.evaluate((k) => new Promise((done) => sfCall((a) => { const r = a.state.r, key = a.state.recordKey, lg = a.state.lang; a.setLang(QSF_HOST.lang()); a.state.r = SF.frame.contentWindow.QcReport.unpack(JSON.parse(localStorage.getItem(k)).header.sf); a.state.recordKey = k; a.printSheet(); const t = SF.frame.contentDocument.querySelector('#printSheet tr').textContent; a.state.r = r; a.state.recordKey = key; a.setLang(lg); done(t); })), SENT);
           ok(top === want && paperTop === want, site + ' ' + lang + ' 的抬頭：Excel「' + top + '」、列印「' + paperTop + '」，應為「' + want + '」');
