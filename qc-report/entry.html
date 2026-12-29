@@ -966,7 +966,8 @@
     state.saving = true; refresh();
     if (HOST) toast(t('saving'));
     // One id per submit, kept in the draft: a retry, also after a reload, gets the same number and is the same record.
-    if (HOST && !state.recordKey) { r.reqId = r.reqId || HOST.newId(); save(); }
+    // A QMS page left open since before 2026-12-29 has no newId: it still sends, as it did.
+    if (HOST && HOST.newId && !state.recordKey) { r.reqId = r.reqId || HOST.newId(); save(); }
     Promise.resolve(HOST && !state.recordKey ? HOST.reserveNo(r.reqId) : null).then(function (no) {
       if (no) {
         // FAI keeps its 存檔編號 in lotNo. 批次管制編碼 of IQC is date + running number of the day, as on the paper form.
