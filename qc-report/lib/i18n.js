@@ -10,7 +10,6 @@
   ];
   // key: [tw, cn, vi, th]
   var S = {
-    company:      ['蘇州富鴻齊電子有限公司', '苏州富鸿齐电子有限公司', 'Công ty TNHH Điện tử Phú Hồng Tề Tô Châu', 'บริษัท ซูโจว ฟู่หงฉี อิเล็กทรอนิกส์ จำกัด'],
     appTitle:     ['檢驗報告填寫', '检验报告填写', 'Nhập báo cáo kiểm tra', 'กรอกรายงานการตรวจ'],
     process:      ['工序', '工序', 'Công đoạn', 'ขั้นตอน'],
     standard:     ['檢驗標準', '检验标准', 'Tiêu chuẩn kiểm tra', 'มาตรฐานการตรวจ'],
@@ -416,12 +415,25 @@
     if (!row) return key;
     return row[IDX[lang] != null ? IDX[lang] : 0];
   }
+  /* The company at the top of a report is the plant the report belongs to. Full names as the plants write them on their own SIP;
+   * a plant that is not here is shown by the name the QMS has for it. Never another plant's name: unknown stays empty. */
+  var COMPANY = {
+    SF: ['蘇州富鴻齊電子有限公司', '苏州富鸿齐电子有限公司', 'Công ty TNHH Điện tử Phú Hồng Tề Tô Châu', 'บริษัท ซูโจว ฟู่หงฉี อิเล็กทรอนิกส์ จำกัด'],
+    JS: ['中山市富鴻齊電子有限公司', '中山市富鸿齐电子有限公司'],
+    CF: ['重慶富鴻齊電子有限公司', '重庆富鸿齐电子有限公司'],
+    FF: ['福州富鴻齊電子有限公司', '福州富鸿齐电子有限公司'],
+    VN: ['信錦越南責任有限公司', '信锦越南责任有限公司', 'Công ty TNHH Syncmold Việt Nam']
+  };
+  function company(site, name, lang) {
+    var row = Object.prototype.hasOwnProperty.call(COMPANY, site) ? COMPANY[site] : null;
+    return row ? row[IDX[lang] || 0] || row[0] : name || '';
+  }
   function pick(labelObj, lang) {
     if (!labelObj) return '';
     if (typeof labelObj === 'string') return labelObj;
     return labelObj[lang] || labelObj.tw || '';
   }
-  var api = { LANGS: LANGS, S: S, t: t, pick: pick };
+  var api = { LANGS: LANGS, S: S, t: t, pick: pick, company: company };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.QcI18n = api;
 })(typeof window !== 'undefined' ? window : this);
