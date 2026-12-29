@@ -65,6 +65,7 @@ psql "$TEST_DB_URL" -v test_pwd="$QMS_TEST_PW" -f test/TEST_02_seed.sql
 - MHR 表只建了串接用到的欄位；廠區對照在 `mhr_vendors`：SF＝「富鴻齊(蘇州)」、GT＝「敬得(觀音)」（kind='in'），另有一家委外廠 OUT1（kind='out'，不對應任何 QMS 廠區）。
 - 管理員：`account_type = 'admin'`，或個人帳號 `qms_role = 'admin'`（「⚫ 全部」）。
 - 檢驗紀錄的權限是「登入就能讀寫」，比正式環境寬鬆；設定頁管的廠區、供應商、人員名單和帳號資料 `qms_profiles` 只有系統管理員名單 `qms_sf_sysadmins` 上的人能改（2026-12-21 起，名單只能用 SQL 改；`admin@id` 測試帳號不在上面，要用它測設定頁得先加進去）。報告的簽核只能用 `qms_sf_sign()`（`sql/QMS_SF_06_signoff.sql`），規則測在 `test/permission-db-test.js` 的「簽核」、畫面在 `test/signoff-ui-test.js`。改權限要跑 `test/permission-db-test.js`；MHR 表跟正式一樣只能經 `qms_v_mhr_*` 檢視表讀。
+- 設定頁的「不看角色的名單」要先執行 `sql/QMS_SF_11_name_lists.sql`（只新增一支讀取用的函式），沒執行會顯示「讀不到名單」。發布到 `main` 之前，雲端測試庫要先執行。
 - 稽核紀錄（2026-12-28 起，`sql/QMS_SF_09_audit_log.sql`）：只有 `qms_sf_sysadmins` 上的人看得到，網頁和資料庫都擋。匯入的原檔放在不公開的 Storage 空間 `qms-sf-source`，檔名是內容的 SHA-256；沒有原檔就存不進標準。更早匯入的沒有原檔。規則測在 `test/audit-log-cases.js`（由 `permission-db-test.js` 執行），畫面在 `test/audit-ui-test.js`。
 - 紀錄上了鎖，連 SQL 也改不了、刪不掉，實測留下的紀錄也一樣。本機要清就 `bash test/local.sh reset`；雲端測試庫要清，照 `QMS_SF_09_audit_log.sql` 開頭寫的做，做完要鎖回去。
 - 12/28 以前建的本機資料庫沒有 Storage：先 `bash test/local.sh stop` 再 `bash test/local.sh`，並執行一次 `sql/QMS_SF_09_audit_log.sql`；或直接 `reset`。

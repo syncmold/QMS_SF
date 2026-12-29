@@ -171,7 +171,7 @@ async function open(browser, form, supplier) {
         const SENT = 'fai_record_SH-FQC-261217-0001';
         await fr().evaluate((key) => {
           const r = QcReport.newReport('FQC', null, { user: '測試品檢' }); r.header.partNo = 'PN-SENT'; r.header.archiveNo = 'SH-FQC-261217-0001'; r.status = 'submitted'; r.submittedAt = new Date().toISOString();
-          parent.localStorage.setItem(key, JSON.stringify({ isRecord: true, formNo: 'SH-FQC-261217-0001', site: 'SH', process: 'FQC', savedAt: r.submittedAt, header: { process: 'FQC', partno: 'PN-SENT', partname: 'x', date: '2026-12-17', inspector: 'w', sf: QcReport.pack(r) }, rows: [] }));
+          parent.localStorage.setItem(key, JSON.stringify({ isRecord: true, formNo: 'SH-FQC-261217-0001', site: 'SH', process: 'FQC', savedAt: r.submittedAt, header: { process: 'FQC', partno: 'PN-SENT', partname: 'x', date: '2026-12-17', inspector: '測試品檢', sf: QcReport.pack(r) }, rows: [] }));
           window.print = () => { window.__printed = document.querySelector('#printSheet').textContent; };
         }, SENT);
         await fr().fill('[data-path="header.partNo"]', 'PN-DRAFT'); await fr().dispatchEvent('[data-path="header.partNo"]', 'change'); await page.waitForTimeout(200);
@@ -212,7 +212,9 @@ async function open(browser, form, supplier) {
         if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'amend.png') });
         await fr().fill('#reasonTxt', '測試'); await fr().click('#reasonOk'); await page.waitForTimeout(150);
         ok(await fr().evaluate(() => QcApp.state.r.status === 'amending' && !document.querySelector('#form').disabled && QcApp.state.r.header.partNo === 'PN-SENT'), '填完原因就能改');
-        // 舊單仍用原版表單開，這時才出現「紙本格式｜原版表單」，按「紙本格式」回到蘇州報告
+        // 舊單仍用原版表單開，這時才出現「紙本格式｜原版表單」，按「紙本格式」回到蘇州報告。舊單的檢驗員是手打的，認不出是誰送的，要「修改」以上才能改
+        await page.evaluate(() => editRecord('fai_record_SH-IQC-261214-0001')); ok(await page.isVisible('#no-perm-toast') && await page.isVisible('#sf-frame'), '「輸入」不能改舊單');
+        await page.evaluate(() => localStorage.setItem('qms_users', JSON.stringify({ SH: { 'w@t': { name: '測試品檢', role: 'editor' } } })));
         await page.evaluate(() => editRecord('fai_record_SH-IQC-261214-0001')); await page.waitForTimeout(200);
         ok(!(await page.isVisible('#sf-frame')) && await page.isVisible('#info-grid') && !(await page.isVisible('#sf-bar')) && await page.isVisible('#sf-switch') && (await at()) === '紙本格式|原版表單*', '舊單用原版表單開 ' + await at());
         for (const [l, n] of [['zh-CN', '纸本格式|原版表单*'], ['vi', 'Mẫu giấy|Biểu mẫu gốc*'], ['th', 'แบบกระดาษ|แบบฟอร์มเดิม*'], ['zh-TW', '紙本格式|原版表單*']]) { await page.evaluate((x) => setLang(x), l); ok((await at()) === n, l + ' ' + await at()); }
