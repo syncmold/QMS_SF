@@ -298,6 +298,7 @@
   /* ---------- the file ---------- */
   function getFile(r, hash, show) {
     var tab = null, all = document.querySelectorAll('#fOpen, #fDown'), pdf = /\.pdf$/i.test(r.source_file || '');
+    if (navigator.pdfViewerEnabled === false) show = false;   // set to download PDFs: a tab would stay empty, so save it under its own name
     if (show) { tab = window.open('', '_blank'); if (!tab) return toast(t('logPopup')); try { tab.opener = null; tab.document.title = r.source_file; tab.document.body.textContent = t('impReading') + '…'; } catch (e) {} }   // at once, while it still counts as a click
     all.forEach(function (b) { b.disabled = true; });
     return HOST.srcGet(hash).then(function (buf) {
