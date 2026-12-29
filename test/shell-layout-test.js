@@ -7,7 +7,7 @@ const path = require('path'), fs = require('fs');
 const { chromium } = require('playwright');
 const ROOT = path.resolve(__dirname, '..'), HOST = 'http://qms.test/', SHOTS = process.env.SHOTS;
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript; charset=utf-8', '.mjs': 'application/javascript', '.json': 'application/json; charset=utf-8', '.wasm': 'application/wasm' };
-const PROCS = ['IQC', 'IPQC1', 'IPQC2', 'FQC', 'OQC'], NAV = ['home', 'fai', 'hist', 'dash', 'cpk', 'std', 'sys'];
+const PROCS = ['IQC', 'IPQC1', 'IPQC2', 'FQC', 'OQC'], NAV = ['home', 'fai', 'hist', 'dash', 'cpk', 'std', 'log', 'sys'];
 let fails = 0, checks = 0;
 function ok(c, m) { checks++; if (!c) { fails++; console.log('  FAIL ' + m); } }
 
@@ -48,6 +48,16 @@ const ADMIN = { userName: '測試管理員', isAdmin: true, sysAdmin: true, site
     ok(await page.isVisible('#tab-home') && !(await page.isVisible('#tab-mgr')), '上次停在料號規格管理：改落在工作台');
     ok(!(await page.$('#qs-nav-mgr')) && await page.isVisible('#qs-nav-std') && await page.isVisible('#qs-nav-sys'), '選單沒有料號規格管理，其他管理項目還在');
     ok(!(await page.$('#qs-top')), '沒有頁首');
+    // 滑過、按下時按鈕上的字還看得清楚，格子也不動。每種顏色取一顆複製出來量，不必先走到它在的那一頁
+    await page.evaluate(() => { const box = document.createElement('div'); box.id = 'btn-probe'; box.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#fff;padding:40px;display:flex;gap:20px;align-items:flex-start'; const seen = {};
+      document.querySelectorAll('.btn').forEach((b) => { const k = [...b.classList].filter((c) => /^btn/.test(c)).sort().join(' '); if (seen[k]) return; seen[k] = 1; const c = document.createElement('button'); c.type = 'button'; c.className = k; c.textContent = '開啟修改'; c.style.transition = 'none'; box.appendChild(c); });
+      for (const k of ['btn btn-blue', 'btn btn-green', 'btn btn-red']) if (!seen[k]) { const c = document.createElement('button'); c.type = 'button'; c.className = k; c.textContent = '開啟修改'; c.style.transition = 'none'; box.appendChild(c); } document.body.appendChild(box); });
+    const look = (b) => b.evaluate((e) => { const n = (c) => c.match(/[\d.]+/g).slice(0, 3).map(Number), lum = (c) => { const f = n(c).map((v) => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * f[0] + .7152 * f[1] + .0722 * f[2]; }, c = getComputedStyle(e), x = lum(c.color), y = lum(c.backgroundColor), r = e.getBoundingClientRect(); return { ratio: (Math.max(x, y) + .05) / (Math.min(x, y) + .05), box: [r.x, r.y, r.width, r.height].join() }; });
+    for (const b of await page.$$('#btn-probe .btn')) {
+      const k = await b.getAttribute('class'); await page.mouse.move(2, 2); const rest = await look(b); await b.hover(); const over = await look(b); await page.mouse.down(); const down = await look(b); await page.mouse.up();
+      ok(over.ratio >= 4.5 && down.ratio >= 4.5, k + ' 滑過時看不清楚，對比 ' + over.ratio.toFixed(2) + '／按下 ' + down.ratio.toFixed(2)); ok(rest.box === over.box && rest.box === down.box, k + ' 滑過時位置動了');
+    }
+    ok((await page.$$('#btn-probe .btn')).length >= 4, '四種顏色都量到'); await page.evaluate(() => document.getElementById('btn-probe').remove());
     for (const n of NAV) {
       await page.click('#qs-nav-' + n); await page.waitForTimeout(700); await shot('wide_' + n);
       ok((await seen()) === (n === 'home' || n === 'fai' ? want('IQC') : ''), n + ' 報告種類切換：' + await seen());

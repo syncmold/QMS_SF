@@ -115,7 +115,7 @@ const REP = { IQC: 'IQC', IPQC1: 'FAI', IPQC2: 'IPQC', FQC: 'FQC', OQC: 'OQC' };
     const stdLine = () => st(() => { const v = (s) => { const e = document.querySelector(s); return e && !e.hidden && !e.parentElement.hidden ? e.textContent : ''; }; return { line: v('#stdInfo'), none: v('#noStd'), pick: !document.querySelector('#stdPick').hidden, n: QcApp.state.r.items.length }; });
     if (!ADMIN) ok(await page.evaluate(() => document.querySelector('#qs-nav-std').style.display === 'none' && document.querySelector('#qs-nav-sys').style.display === 'none'), '品檢的選單沒有檢驗標準管理和設定');
     if (!ADMIN) await page.evaluate(() => switchTab('std')); if (!ADMIN) ok(!(await page.isVisible('#tab-std')) && !(await page.$('#std-frame')), '品檢進不去管理頁');
-    if (!ADMIN) ok((await page.evaluate(() => QSF_HOST.saveStandards([]).then(() => 'saved', (e) => e.userMessage))) === '匯入檢驗標準需要「修改」以上權限', '品檢不能匯入');
+    if (!ADMIN) ok((await page.evaluate(() => QSF_HOST.saveStandards([]).then(() => 'saved', (e) => e.userMessage))) === '匯入或修改檢驗標準需要「修改」以上權限', '品檢不能匯入');
     await goProc('FQC'); await setF('header.partNo', 'SAS.0991002.11GN'); await stdReady(); await page.waitForTimeout(100);
     let sl = await stdLine(); ok(/^Acme ZX2700QF Column 6E\.99202\.001（工智聯 .* V\d+）$/.test(sl.line) && sl.n === 62 && !sl.pick && !sl.none, '帶出工智聯最新版 ' + JSON.stringify(sl)); await shot('6_form_standard');
     await setF('header.partNo', 'SAS.0991002.12GN'); await stdReady(); await page.waitForTimeout(100); sl = await stdLine(); ok(/（SIP .* V\d+）$/.test(sl.line) && sl.n === 33, '沒有工智聯就用 SIP ' + JSON.stringify(sl));

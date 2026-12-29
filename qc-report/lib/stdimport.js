@@ -12,7 +12,7 @@
  * A standard belongs to one plant (2026-12-22). sites() says which: { own, pick, list, name(code) }; pick: the user may
  * choose (system administrator), everybody else imports for the own plant. Without sites() there are no plants.
  *
- *   QcStdImport.open({ t, lang, el, toast, parts(), host, process, sites(), save(rows), saveFigs(list), view(), onSaved(rows) })
+ *   QcStdImport.open({ t, lang, el, toast, parts(), host, process, sites(), save(rows), saveFigs(list), saveSource({ hash, type, data }), view(), onSaved(rows) })
  */
 (function (root) {
   'use strict';
@@ -337,6 +337,7 @@
     var parts = d.groups.filter(function (g) { return g.on; }); if (!parts.length || parts.some(function (g) { return !nosOf(g).length; })) out.push(t('impNeedPart'));   // a part without a number would be stored nowhere
     if (!procsOf(d).length) out.push(t('impNeedProc'));
     if (!String(d.doc.rev).trim()) out.push(t('impNeedRev'));
+    if (A.saveSource && d.size > FILE_MAX) out.push(t('impTooBig'));
     var on = counted(d);
     if (!on.length) out.push(t('impNeedItem'));
     var nc = on.filter(function (i) { return !i.cls; }).length; if (nc) out.push(count('impNeedCls', nc));
@@ -389,6 +390,20 @@
   }
   function partName(d, g, no) { var p = A.parts().filter(function (x) { return up(x.no) === no; })[0]; return (p && p.desc) || (d.type === 'SIP' ? [d.doc.model, d.doc.name, g.name].filter(function (x, i, a) { return x && a.indexOf(x) === i; }).join(' ') : g.name); }
   var making = [];   // pictures that are being made smaller: a save waits for them, or it would go without
+  /* The file itself is kept as well (2026-12-28), under the SHA-256 of what is in it: the same file is stored once. Without
+   * it nothing is saved. A file that was changed or moved since it was chosen cannot be read any more, so what is kept is what was read. */
+  var FILE_MAX = 50 * 1024 * 1024;   // the limit of the store, sql/QMS_SF_09_audit_log.sql
+  function keepFiles(ready, per) {
+    var failed = function (e) { if (e && !e.userMessage) e.userMessage = t('impSrcFail'); throw e; };
+    return ready.reduce(function (p, d, n) {
+      return p.then(function () {
+        if (!A.saveSource || d.hash) return;
+        return d.blob.arrayBuffer().then(function (buf) {
+          return QcSha256.file(buf).then(function (h) { return A.saveSource({ hash: h, type: /\.xlsx$/i.test(d.file) ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'application/pdf', data: buf }).then(function () { d.hash = h; }); });
+        }).catch(failed);
+      }).then(function () { if (d.hash) per[n].forEach(function (r) { r.source_hash = d.hash; }); });
+    }, Promise.resolve());
+  }
   function saveAll() {
     if (making.length) return void Promise.all(making).then(saveAll);
     var ready = docs.filter(function (d) { return d.doc && d.state === 'ok'; }), bad = ready.filter(function (d) { return problems(d).length; });
@@ -398,13 +413,13 @@
     ready = ready.filter(function (d) { return bad.indexOf(d) < 0; });
     function left() { bad = bad.filter(function (d) { return problems(d).length; }); if (bad.length && !(cur && cur.doc && cur.state === 'ok' && problems(cur).length)) { cur = bad[0]; draw(); } return bad.length ? t('impLeft') + '：' + bad.map(function (d) { return d.file + '（' + problems(d).join('、') + '）'; }).join('；') : ''; }
     if (!ready.length) return A.toast(left());
-    var rows = [].concat.apply([], ready.map(rowsOf)), to = site; if (to) rows.forEach(function (r) { r.site_code = to; });
+    var per = ready.map(rowsOf), rows = [].concat.apply([], per), to = site; if (to) rows.forEach(function (r) { r.site_code = to; });
     // what is being saved cannot be changed meanwhile: the screen would show what was not saved
     function hold(on) { saving = on; ready.forEach(function (d) { d.saving = on; if (on) d.site = to; }); }
     hold(true); draw(); $('#impSave').disabled = true;
     var used = {}; rows.forEach(function (r) { r.items.forEach(function (i) { if (i.fig && figData[i.fig.h]) used[i.fig.h] = 1; }); });
-    // the pictures first: a standard never points to a picture that is not there
-    Promise.resolve().then(function () { return A.saveFigs ? A.saveFigs(Object.keys(used).map(function (h) { return { hash: h, data: figData[h] }; })) : 0; }).then(function () { return A.save(rows); }).then(function (saved) {
+    // the files and the pictures first: a standard never points to one that is not there
+    keepFiles(ready, per).then(function () { return A.saveFigs ? A.saveFigs(Object.keys(used).map(function (h) { return { hash: h, data: figData[h] }; })) : 0; }).then(function () { return A.save(rows); }).then(function (saved) {
       hold(false);
       ready.forEach(function (d) { d.state = 'saved'; d.site = to; d.saved = saved.filter(function (r) { return r.source_file === d.file; }).map(function (r) { return [to, r.partno, r.process, '#' + r.ver].filter(Boolean).join(' '); }); });
       draw(); A.onSaved(saved); var rest = left(); A.toast((to ? to + '　' : '') + t('impSaved') + ' ' + saved.length + (rest ? '。' + rest : ''));

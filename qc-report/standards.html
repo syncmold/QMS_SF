@@ -484,7 +484,7 @@
       QcStdImport.open({ onDraw: bar, onToggle: function () { bar(); toTop(); }, t: t, el: el, toast: toast, parts: function () { return parts; }, procName: procName, pick: function (l) { return I.pick(l, state.lang); },
         source: STORE.sourceOf, sites: STORE.stdSites,
         process: function () { return $('#proc').value; },   // the report chosen in the list, if any
-        save: STORE.saveStandards, saveFigs: STORE.figSave, view: HOST ? HOST.view : null,
+        save: STORE.saveStandards, saveFigs: STORE.figSave, saveSource: STORE.srcSave, view: HOST ? HOST.view : null,
         onSaved: function () { load(); if (HOST) HOST.stdSaved(); } });
     };
     return STORE.parts().then(go, function () { go([]); });

@@ -62,6 +62,9 @@ jobs:
       - name: Changing and deleting an inspection standard
         if: ${{ !cancelled() }}
         run: node qc-report/test/std-edit-test.js
+      - name: Audit log page (system administrators)
+        if: ${{ !cancelled() }}
+        run: node test/audit-ui-test.js
       - name: Four languages, as administrator and as plant user
         if: ${{ !cancelled() }}
         run: |
