@@ -14914,6 +14914,8 @@ window.QSF_HOST = {
   },
   shiftHours: QMS_SHIFT_HOURS,
   user: () => (sfSession() || {}).userName || '',
+  // 報告抬頭的公司：已存的單看那張單的廠區（跨廠查詢的人匯出別廠的單，抬頭還是那一廠），新單看本人的
+  siteOf: key => { const rec = key && sfRecOf(key), code = (rec ? rec.site : getCurrentSite() || (getSession() || {}).site) || ''; return { code, name: QSF_HOST.stdSites().name(code) }; },
   lang: () => ({ 'zh-TW': 'tw', 'zh-CN': 'cn', vi: 'vi', th: 'th' })[currentLang] || 'tw',
   process: () => SF_REPORT[currentProcess] || 'IQC',
   ready: () => { SF.ready = true; SF.proc = currentProcess; SF.queue.splice(0).forEach(fn => fn(SF.frame.contentWindow.QcApp)); },

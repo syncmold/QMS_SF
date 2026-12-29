@@ -1016,13 +1016,15 @@
   }
 
   /* ---------- export ---------- */
-  function exportXlsx() { writeXlsx(state.r); }
+  function exportXlsx() { writeXlsx(state.r, companyOf(state.recordKey)); }
+  /* The name at the top of the sheet: the plant of that record, not of the person who exports it. */
+  function companyOf(key) { var s = HOST && HOST.siteOf ? HOST.siteOf(key) : {}; return I.company(s.code, s.name, state.lang); }
   /* From the history page: the report being filled in stays as it is. */
   /* kind: 'pdf' or Excel (default). */
   function exportRecord(key, packed, kind, signs) {
     var r = RPT.unpack(packed); if (r.status === 'amending') r.status = 'submitted';
     applySigns(r, signs);
-    return kind === 'pdf' ? writePdf(r) : writeXlsx(r);
+    return kind === 'pdf' ? writePdf(r, companyOf(key)) : writeXlsx(r, companyOf(key));
   }
   function fileName(r, ext) { return r.process + '_' + (r.header.partNo || r.part || 'report').replace(/[\\/:*?"<>|]/g, '') + '_r' + r.revision + '.' + ext; }
   function download(name, buf, type) {
@@ -1031,17 +1033,17 @@
     a.download = name; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
     window.__lastExport = { name: name, buf: buf };
   }
-  function writeXlsx(r) {
-    var wb = EXP.build(ExcelJS, r, { lang: state.lang });
+  function writeXlsx(r, company) {
+    var wb = EXP.build(ExcelJS, r, { lang: state.lang, company: company });
     return wb.xlsx.writeBuffer().then(function (buf) { download(fileName(r, 'xlsx'), buf, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'); });
   }
 
   /* PDF = pictures of the printed sheet (2026-12-18: download a file, no print dialog).
      The table is drawn at the printed page width and cut into pages, one JPEG per A4 page. */
   var PX_MM = 96 / 25.4, PAGE_W = Math.floor((210 - 16) * PX_MM), PAGE_H = Math.floor((297 - 16) * PX_MM);
-  function writePdf(r) {
+  function writePdf(r, company) {
     return stage().then(function (st) {
-      st.box.style.width = PAGE_W + 'px'; st.box.replaceChildren(drawSheet(r));
+      st.box.style.width = PAGE_W + 'px'; st.box.replaceChildren(drawSheet(r, company));
       return pagesOf(st, st.box.firstChild).then(function (pages) { st.box.replaceChildren(); download(fileName(r, 'pdf'), QcPdf.build(pages), 'application/pdf'); },
               function (e) { st.box.replaceChildren(); throw e; });
     });
@@ -1115,14 +1117,14 @@
   function printSheet() {
     var box = $('#printSheet'); box.innerHTML = '';
     if (!state.r || (HOST && !locked())) return;   // a report that is not submitted yet is not printed
-    var tb = drawSheet(state.r); box.appendChild(tb);
+    var tb = drawSheet(state.r, companyOf(state.recordKey)); box.appendChild(tb);
     box.style.cssText = 'display:block;position:absolute;left:-9999px;top:0;width:' + PAGE_W + 'px';   // hidden on the page: shown for the measuring only
     pageRows(tb).forEach(function (i) { tb.rows[i].className += ' newpage'; });
     box.style.cssText = '';
   }
   /* The sheet is drawn from the Excel workbook itself, so the two cannot differ. */
-  function drawSheet(r) {
-    var ws = EXP.build(ExcelJS, r, { lang: state.lang }).worksheets[0], cols = ws.columns, sum = cols.reduce(function (a, c) { return a + c.width; }, 0);
+  function drawSheet(r, company) {
+    var ws = EXP.build(ExcelJS, r, { lang: state.lang, company: company }).worksheets[0], cols = ws.columns, sum = cols.reduce(function (a, c) { return a + c.width; }, 0);
     var tb = el('table', { style: 'width:99.7%' }, [el('colgroup', {}, cols.map(function (c) { return el('col', { style: 'width:' + (c.width / sum * 100).toFixed(2) + '%' }); }))]);
     for (var i = 1; i <= ws.rowCount; i++) {
       var tr = el('tr'), any = false;

@@ -127,7 +127,7 @@
     }, 0);
   }
 
-  /* Build a workbook. opts: { lang, blank } */
+  /* Build a workbook. opts: { lang, blank, company }; company = the name at the top, see QcI18n.company() */
   function build(ExcelJS, r, opts) {
     opts = opts || {};
     var lang = opts.lang || 'tw', blank = !!opts.blank;
@@ -145,7 +145,7 @@
     /* The paper form. */
     function formSheet(ws) {
       var N = FORM.cols(), busy = {}, rr = 3, high = {};
-      [t('company'), P(tpl.title)].forEach(function (x, i) { putCell(ws, i + 1, 1, x, { center: true, size: 18 - 2 * i, plain: true }); ws.mergeCells(i + 1, 1, i + 1, N); ws.getRow(i + 1).height = 28; });
+      [opts.company || '', P(tpl.title)].forEach(function (x, i) { putCell(ws, i + 1, 1, x, { center: true, size: 18 - 2 * i, plain: true }); ws.mergeCells(i + 1, 1, i + 1, N); ws.getRow(i + 1).height = 28; });
       FORM.rows(r).forEach(function (cells, i) {
         var col = 1; rr = i + 3; high[rr] = high[rr] || 1;
         cells.forEach(function (c) {
