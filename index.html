@@ -401,6 +401,16 @@ input.spec-inp[type=number] { -moz-appearance:textfield; appearance:textfield; }
 .sf-signst{font-size:10px;font-weight:700;white-space:nowrap;margin-top:2px;font-variant-numeric:tabular-nums}
 .sf-signst.wait{color:#BA7517}.sf-signst.done{color:#0f6e56}
 /* 設定：角色權限對照、不看角色的名單 */
+#role-box{scroll-margin:12px 0}@media(max-width:900px){#role-box{scroll-margin-top:62px}}/*展開時捲進畫面；窄畫面要讓開上方選單*/
+#role-box>summary{position:relative;display:flex;align-items:center;gap:8px;list-style:none;cursor:pointer}
+#role-box>summary::-webkit-details-marker{display:none}
+#role-box>summary::after{content:'';position:absolute;inset:-14px -14px 0;border-radius:6px}/*整條標題列都能點*/
+#role-box>summary svg{flex-shrink:0;color:#5b6775}
+#role-box>summary:hover,#role-box>summary:hover svg{color:#17406f}
+#role-box>summary:focus-visible{outline:none}#role-box>summary:focus-visible::after{outline:2px solid #17406f}
+#role-box[open]>summary svg{transform:rotate(180deg)}
+#role-box:not([open])>summary{margin-bottom:0;padding-bottom:0;border-bottom:0}#role-box:not([open])>summary::after{bottom:-14px}
+#role-lists{margin-top:28px}
 .rm-lead{margin:0 0 10px;font-size:13px;line-height:1.6;color:#4b5663}
 .rm-wrap{overflow-x:auto;position:relative}
 .rm-tbl{width:100%;min-width:780px;border-collapse:collapse;table-layout:fixed;font-size:13px;line-height:1.5;color:#1d2733}
@@ -2740,10 +2750,6 @@ html:has(#main-page.qs-tab-fai #tab-fai.sf-on) { scroll-padding-top: calc(var(--
   <!-- 管理員內容 -->
   <div id="sys-admin-content" style="display:none">
 
-    <!-- 角色權限對照、不看角色的名單：renderRoleMap() 畫 -->
-    <div class="mgr-panel" id="role-map" data-noi18n></div>
-    <div class="mgr-panel" id="role-lists" data-noi18n></div>
-
     <!-- ── 人員管理 ── -->
     <div class="mgr-panel" style="margin-bottom:16px">
       <div class="mgr-panel-title">👤 Inspector Management 人員管理</div>
@@ -3063,6 +3069,13 @@ html:has(#main-page.qs-tab-fai #tab-fai.sf-on) { scroll-padding-top: calc(var(--
         <button id="btn-change-admin-pwd" onclick="changeAdminPassword()" style="height:30px;padding:0 14px;background:#fff;color:#c0392b;border:1px solid #c0392b;border-radius:4px;font-size:11px;cursor:pointer;font-family:Arial,sans-serif;display:none">🔑 修改管理員密碼</button>
       </div>
     </div>
+
+    <!-- 角色權限對照＋不看角色的名單：同一格，放最下面、預設收合（2026-12-30 使用者決定）；renderRoleMap() 只換裡面，重畫不影響開合 -->
+    <details class="mgr-panel" id="role-box" data-noi18n ontoggle="if(this.open)this.scrollIntoView({block:'nearest'})">
+      <summary class="mgr-panel-title"><span id="role-title"></span><svg width="14" height="14" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></summary>
+      <div id="role-map"></div>
+      <div id="role-lists"></div>
+    </details>
 
   </div><!-- end sys-admin-content -->
   </div><!-- end tab-sys -->
@@ -13953,7 +13966,8 @@ function renderRoleMap(load) {
   const e = qmsEsc, T = k => e(roleT(k)), page = k => e(k === 'home' ? qsT('home') : ROLE_TXT[k] ? roleT(k) : t('tab-' + k).replace(/^[^\p{L}\p{N}]+/u, ''));
   const YES = `<td class="r y"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M3.5 9.5 7.5 13.5 14.5 5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="rm-sr">${T('yes')}</span></td>`;
   const NO = `<td class="r n"><span aria-hidden="true">–</span><span class="rm-sr">${T('no')}</span></td>`;
-  map.innerHTML = `<div class="mgr-panel-title">${T('title')}</div><p class="rm-lead">${T('lead')}</p><div class="rm-wrap"><table class="rm-tbl"><thead><tr><th style="width:150px">${T('page')}</th><th>${T('what')}</th>${ROLE_ORDER.map(r => `<th class="r">${T(r)}</th>`).join('')}</tr></thead><tbody>`
+  document.getElementById('role-title').textContent = roleT('title');
+  map.innerHTML = `<p class="rm-lead">${T('lead')}</p><div class="rm-wrap"><table class="rm-tbl"><thead><tr><th style="width:150px">${T('page')}</th><th>${T('what')}</th>${ROLE_ORDER.map(r => `<th class="r">${T(r)}</th>`).join('')}</tr></thead><tbody>`
     + ROLE_MAP.map(([pg, rows]) => rows.map(([k, can], i) => `<tr data-do="${k}">${i ? '' : `<th scope="rowgroup" rowspan="${rows.length}">${page(pg)}</th>`}<td>${T(k)}${ROLE_TXT[k + 'Note'] ? `<small>${T(k + 'Note')}</small>` : ''}</td>`
       + (can ? ROLE_ORDER.map(r => can(r) ? YES : NO).join('') : `<td class="only" colspan="${ROLE_ORDER.length}">${T('only')}</td>`) + '</tr>').join('')).join('')
     + `</tbody></table></div><ul class="rm-rules"><li>${T('ruleSite')}</li><li>${T('ruleSign')}</li><li>${T('ruleSup')}</li></ul>`;
