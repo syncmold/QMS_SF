@@ -883,6 +883,11 @@
       var m = r.quant[it.seq];
       m.values.forEach(function (v, i) { if (v !== '' && STD.looksLikeTypo(it, v) && !(m.typoOk && m.typoOk[i] === v)) issues.push({ path: 'quant.' + it.seq + '.values.' + i, msg: 'typoWarn' }); });
     });
+    // submit goes to the first one: what is given after the readings (`last`) comes after all others
+    var late = {}; tpl.header.forEach(function (f) { if (f.last) late['header.' + f.k] = 1; });
+    // a report that was sent met the rules of its day: nothing is missing, and nobody could fill it in
+    if (locked()) issues = [];
+    issues = issues.filter(function (x) { return !late[x.path]; }).concat(issues.filter(function (x) { return late[x.path]; }));
     state.issues = issues;
     // empty fields and what still needs attention (no reason for a Reject, a typo, no standard) are counted apart, the total has only fields
     var miss = issues.filter(function (x) { return x.msg === 'missing'; }).length, total = countFields(r), done = Math.max(0, total - miss);

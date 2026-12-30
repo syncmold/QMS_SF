@@ -409,6 +409,50 @@ async function testOthers(page) {
   await setLang(page, 'tw');
 }
 
+/* 首/末件「綜合判定結果」 has to be given (2026-12-30): marked, refused without it, asked for last, also in a report sent before. */
+async function testVerdict(page) {
+  console.log('• first / last piece: the overall verdict is required');
+  const V = 'header.finalJudge', open = () => page.evaluate(() => { QcApp.refresh(); return QcApp.state.issues.map((x) => x.path + '|' + x.msg); });
+  const mark = () => page.evaluate(() => { const td = document.querySelector('#sheet [data-path="header.finalJudge"]').closest('td').previousElementSibling;
+    return [td.classList.contains('req'), getComputedStyle(td, '::after').content, td.textContent].join(); });
+  await tab(page, 'FAI'); await fresh(page);
+  const want = { tw: '綜合判定結果', cn: '综合判定结果', vi: 'Đánh giá tổng hợp', th: 'ผลตัดสินรวม' };
+  for (const l of LANGS) { await setLang(page, l); ok(await mark() === 'true," *",' + want[l], l + ' verdict is marked as required: ' + await mark()); }
+  await setLang(page, 'tw');
+  const all = await open(); ok(all.length > 5 && all.indexOf(V + '|missing') === all.length - 1, 'empty report: the verdict is asked for once, after everything else ' + all.indexOf(V + '|missing') + ' of ' + all.length);
+  ok((await fillAll(page)).length === 0, 'filled'); ok(await page.evaluate(() => QcApp.state.r.header.finalJudge) === 'ok' && await page.$eval('#prog', (n) => n.value) === 100, 'all filled in = 100 %');
+  await press(page, V, 'ok');   // a second click takes it back
+  ok((await open()).join() === V + '|missing' && await page.$eval('#prog', (n) => n.value) < 100, 'taken back: the only one missing ' + await open());
+  const refused = () => page.evaluate(() => { const n = document.querySelector('#sheet [data-path="header.finalJudge"]'), b = n.getBoundingClientRect(); return [n.classList.contains('issue'), document.querySelectorAll('.issue').length, b.top >= 0 && b.bottom <= innerHeight, document.querySelector('#toast').textContent === QcI18n.t('cannotSubmit', 'tw')].join(); });
+  await page.evaluate(() => scrollTo(0, 0)); await page.click('#btnSubmit');
+  ok(await page.evaluate(() => QcApp.state.r.status) === 'draft' && await refused() === 'true,1,true,true', 'refused, goes to the verdict ' + await refused());
+  // a reading that looks like a slip and an NG that needs 異常處理 (below the verdict on the paper) come before it too
+  const seq = await page.evaluate(() => QcApp.state.r.items.find((x) => x.kind === 'quant' && x.lsl != null && x.usl != null).seq), Q = '[data-path="quant.' + seq + '.values.0"]', was = await page.inputValue(Q);
+  await page.fill(Q, '99999'); await page.dispatchEvent(Q, 'change'); const slip = await open();
+  ok(slip.some((x) => /typoWarn/.test(x)) && slip.some((x) => /^blocks\.abn\.action/.test(x)) && slip[slip.length - 1] === V + '|missing', 'after a slip and 異常處理 too: ' + slip.join());
+  await page.fill(Q, was); await page.dispatchEvent(Q, 'change'); ok((await open()).join() === V + '|missing', 'back to the verdict only ' + await open());
+  await press(page, V, 'ng'); await page.click('#btnSubmit'); await page.waitForFunction(() => QcApp.state.r.hash);
+  ok(await page.evaluate(() => QcApp.state.r.status + QcApp.state.r.header.finalJudge) === 'submittedng', '不合格 is an answer too');
+  // sent before this rule, without a verdict: still opens, and a change of it asks for the verdict
+  await page.evaluate(() => { const r = QcApp.state.r; delete r.header.finalJudge; delete r.touched.finalJudge; QcApp.render(); });
+  const bar = () => page.evaluate(() => { QcApp.refresh(); return document.querySelector('#prog').value + '|' + /尚未填寫/.test(document.querySelector('#progTxt').textContent); });
+  ok(await bar() === '100|false', 'the one who opens it to sign is not told that something is missing ' + await bar());
+  await page.click('#btnAmend'); await page.fill('#reasonTxt', '補判定'); await page.click('#reasonOk'); await page.waitForFunction(() => QcApp.state.r.status === 'amending');
+  await page.click('#btnSubmit'); ok(await page.evaluate(() => QcApp.state.r.status) === 'amending' && (await open()).join() === V + '|missing', 'an older report: the change is refused without the verdict ' + await open());
+  await press(page, V, 'ok'); await page.click('#btnSubmit'); await page.waitForFunction(() => QcApp.state.r.status === 'submitted' && QcApp.state.r.hash);
+  ok(await page.evaluate(() => { const a = QcApp.state.r.audit.filter((x) => x.path === 'header.finalJudge').pop(); return QcApp.state.r.revision === 1 && a.val === 'ok' && a.reason === '補判定'; }), 'and is logged with its reason');
+  // another part: the readings go, and the verdict on them too
+  await fresh(page); ok((await fillAll(page)).length === 0, 'filled again');
+  page.removeAllListeners('dialog'); page.once('dialog', (d) => d.accept());
+  for (const pn of ['NO-SUCH', PART.FAI]) { await page.fill('[data-path="header.partNo"]', pn); await page.dispatchEvent('[data-path="header.partNo"]', 'change'); await page.waitForFunction((n) => !QcApp.state.stdLoading && QcApp.state.r.items.length === n, pn === PART.FAI ? 62 : 0); }
+  page.on('dialog', (d) => d.dismiss());
+  ok(await page.evaluate(() => { const r = QcApp.state.r; return !QcReport.hasReadings(r) && r.header.finalJudge === '' && !document.querySelector('[data-path="header.finalJudge"] [aria-pressed="true"]') && !!r.header.timing; }), 'another part: verdict cleared with the readings, the heading stays');
+  ok((await open()).pop() === V + '|missing', 'and is asked for again');
+  // the other four have no such box
+  ok(await page.evaluate(() => QcTemplates.PROCESSES.filter((p) => QcReport.validate(QcReport.newReport(p)).some((x) => x.path === 'header.finalJudge')).join()) === 'FAI', 'only on this report');
+  await page.evaluate(() => localStorage.clear());
+}
+
 /* Heading left, entry right: on the page and in the Excel file, the two with the same cells. */
 async function testPaper(page) {
   console.log('• paper form: heading left of its entry, page = Excel = PDF');
@@ -738,6 +782,7 @@ async function testPlaces(page) {
     await testRetest(page);
     await testPlaces(page);
     await testFixedCells(page);
+    await testVerdict(page);
     await page.screenshot({ path: process.env.SHOT || path.join(require('os').tmpdir(), 'qc-entry.png'), fullPage: false });
     ok(errors.length === 0, 'console errors at end: ' + errors.slice(0, 3).join(' | '));
   } catch (e) { fails++; console.log('  CRASH', e.stack); }

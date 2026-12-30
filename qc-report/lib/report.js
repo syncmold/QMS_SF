@@ -53,6 +53,8 @@
     r.items = standard ? standard.items.map(function (it) { return Object.assign({}, it, { place: TPL.placeOf(r.process, it) }); }) : []; r.qual = {}; r.quant = {};
     // an answer that belonged to the items of the part before goes with them
     Object.keys(r.auto || {}).forEach(function (k) { if (r.auto[k] === 1 && k.indexOf('.') > 0 && getPath(r, 'blocks.' + k) != null) { setPath(r, 'blocks.' + k, ''); delete r.auto[k]; } });
+    // so does the verdict that was given on them
+    TPL.T[r.process].header.forEach(function (f) { if (f.last && r.header && r.header[f.k]) { r.header[f.k] = ''; delete (r.touched || {})[f.k]; } });
     setSampling(r, standard && standard.sampling);
     r.items.forEach(function (it) {
       if (it.kind === 'quant') r.quant[it.seq] = { values: new Array(TPL.readings(r.process, it)).fill(''), note: '' };
