@@ -11,7 +11,7 @@
  */
 (function (root) {
   'use strict';
-  var STD = root.QcStandard || (typeof require !== 'undefined' ? require('./standard.js') : null);
+  var STD = root.QcStandard || (typeof require !== 'undefined' ? require('./standard.js') : null), TPL = root.QcTemplates || (typeof require !== 'undefined' ? require('./templates.js') : null);
 
   /* ---------- page -> texts + lines ---------- */
   function mul(a, b) { return [a[0] * b[0] + a[2] * b[1], a[1] * b[0] + a[3] * b[1], a[0] * b[2] + a[2] * b[3], a[1] * b[2] + a[3] * b[3], a[0] * b[4] + a[2] * b[5] + a[4], a[1] * b[4] + a[3] * b[5] + a[5]]; }
@@ -26,10 +26,11 @@
   function readAs(P, page, rotation) {
     var vp = page.getViewport({ scale: 2, rotation: rotation });
     return Promise.all([page.getTextContent(), page.getOperatorList()]).then(function (res) {
-      var texts = res[0].items.filter(function (x) { return x.str && x.str.trim(); }).map(function (x) {
+      // the font of many SIPs calls the blank inside "整 機" a DEL (U+007F): what nobody can see goes here, where the text comes in
+      var texts = res[0].items.filter(function (x) { return TPL.visible(x.str).trim(); }).map(function (x) {
         var m = mul(vp.transform, x.transform), size = Math.hypot(m[2], m[3]), rot = Math.abs(m[1]) > Math.abs(m[0]);
         var w = x.width * 2;
-        return { s: x.str.trim(), x: m[4], y: m[5], w: w, size: size, rot: rot, dir: rot ? (m[1] > 0 ? 1 : 3) : m[0] < 0 ? 2 : 0, cx: m[4] + (rot ? -size * 0.35 : w / 2), cy: m[5] - (rot ? w / 2 : size * 0.35) };
+        return { s: TPL.visible(x.str).trim(), x: m[4], y: m[5], w: w, size: size, rot: rot, dir: rot ? (m[1] > 0 ? 1 : 3) : m[0] < 0 ? 2 : 0, cx: m[4] + (rot ? -size * 0.35 : w / 2), cy: m[5] - (rot ? w / 2 : size * 0.35) };
       }).filter(function (x) { return x.w > 0.5; });
       var O = P.OPS, ctm = vp.transform, st = [], V = [], H = [], D = [], M = [], ops = res[1];
       function seg(x0, y0, x1, y1) {

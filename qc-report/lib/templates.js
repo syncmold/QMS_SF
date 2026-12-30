@@ -350,7 +350,7 @@
     T[proc].blocks.forEach(function (b) { (Array.isArray(b.rows) ? b.rows : []).forEach(function (row) { if (!hit && row.m && row.m.test(n)) hit = b.k + '.' + row.k; }); });
     return hit;
   }
-  function flat(v) { return String(v || '').replace(/\s/g, ''); }
+  function flat(v) { return visible(v).replace(/\s/g, ''); }
   function autoPlace(proc, it) {
     // a stored name starts with the balloon ('①A GAP ...'); on the import screen the balloon is still apart
     var no = flat(it.no), raw = String(it.name || ''), name = flat(no && raw.indexOf(it.no + ' ') === 0 ? raw.slice(String(it.no).length) : raw), group = flat(it.group);
@@ -419,8 +419,12 @@
   function beside(r) { return { extra: T[r.process].extra }; }
   function sampStd(proc) { return T[proc].sampStd; }
 
+  /* Text without the characters nobody can see. Many SIPs write "整機" with a DEL (U+007F) in the middle, and what was saved
+   * before 2026-12-30 still holds it: the import takes it out (sip.js), and where names are compared (here, stddiff.js) both
+   * sides go through this. Tab and line ends stay, they are blanks. Never for what a report stores: its hash would change. */
+  function visible(v) { return String(v == null ? '' : v).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/g, ''); }
   /* Name of an item without its number and blanks, to find it on the form (`m`). */
-  function plainName(it) { return String(it.name || '').replace(/^\s*\d+\s*[.、]\s*/, '').replace(/\s/g, ''); }
+  function plainName(it) { return visible(it.name).replace(/^\s*\d+\s*[.、]\s*/, '').replace(/\s/g, ''); }
 
   var OPTS = {
     lotResult: [L('合格', '合格', 'Đạt', 'ผ่าน'), L('批退', '批退', 'Trả lô', 'ตีกลับ'), L('特採', '特采', 'Chấp nhận đặc biệt', 'ยอมรับพิเศษ'), L('全檢', '全检', 'Kiểm 100%', 'ตรวจ 100%')],
@@ -442,7 +446,7 @@
     return /^(iqc|fqc)Result$/.test(opts) ? optLabel('lotResult', v) : null;   // a saved report may hold an answer the form no longer offers
   }
 
-  var api = { T: T, readings: readings, AREA: AREA, places: places, autoPlace: autoPlace, placeOf: placeOf, placed: placed, cell: cell, beside: beside, sampStd: sampStd, blockOf: blockOf, plainName: plainName, OPTS: OPTS, VALS: VALS, optValue: optValue, optLabel: optLabel, DEFECT_CODES: DEFECT_CODES, L: L, PROCESSES: ['IQC', 'IPQC', 'FAI', 'FQC', 'OQC'] };
+  var api = { T: T, readings: readings, AREA: AREA, places: places, autoPlace: autoPlace, placeOf: placeOf, placed: placed, cell: cell, beside: beside, sampStd: sampStd, blockOf: blockOf, visible: visible, plainName: plainName, OPTS: OPTS, VALS: VALS, optValue: optValue, optLabel: optLabel, DEFECT_CODES: DEFECT_CODES, L: L, PROCESSES: ['IQC', 'IPQC', 'FAI', 'FQC', 'OQC'] };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.QcTemplates = api;
 })(typeof window !== 'undefined' ? window : this);
