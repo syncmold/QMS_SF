@@ -5,7 +5,8 @@
  * Only these are standards. A finished inspection report (檢驗報告) is refused and nothing in it reaches a standard.
  *
  * Everything the file says is brought in and ticked; the plant decides which part number and which report an item
- * is for and takes out what it does not need (2026-12-20). Every item of a SIP carries the drawing of its page (附圖).
+ * is for and takes out what it does not need (2026-12-20). Where the SIP marks its own reports with ▲ (Zhongshan), only
+ * those are ticked and the plant adds the others (2026-12-30). Every item of a SIP carries the drawing of its page (附圖).
  * Seen by report (依報告欄位) the same ticks stand field by field as on the paper form: the program puts every item into a
  * field (templates.js, autoPlace), the plant takes items in (＋) or out (－) per field (2026-12-24).
  *
@@ -33,17 +34,24 @@
     return pdfjs;
   }
   function addFiles(list) {
-    var add = Array.prototype.slice.call(list).filter(function (f) { return /\.(pdf|xlsx)$/i.test(f.name) && !docs.some(function (d) { return d.file === f.name && d.size === f.size; }); })
-      .map(function (f) { return { file: f.name, size: f.size, blob: f, state: 'wait', pct: 0, type: '' }; });
+    var add = [], line = function (f, part, parts) { add.push({ file: f.name, size: f.size, blob: f, state: 'wait', pct: 0, type: '', part: part, parts: parts }); };
+    Array.prototype.slice.call(list).filter(function (f) { return /\.(pdf|xlsx)$/i.test(f.name); }).forEach(function (f) {
+      var here = docs.filter(function (d) { return d.file === f.name && d.size === f.size; }), parts = here.length && here[0].parts;
+      if (!here.length) line(f);
+      // one SIP of several was taken off the list (its version was deleted): that one is read again
+      else if (parts) parts.forEach(function (x) { if (!here.some(function (d) { return d.part === x; })) line(f, x, parts); });
+    });
     docs = docs.concat(add); draw();
     if (!busy) run();
   }
   /* First look at every file, SIPs included, then the drawings: only then it is known which parts have no SIP. */
   function run() {
     busy = true; soon();
-    var each = function (list, fn) { return list.reduce(function (p, d) { return p.then(function () { return fn(d); }).catch(function (e) { console.error(d.file, e); d.state = 'fail'; d.error = String((e && e.message) || e); d.why = e && e.ocr ? 'impOcrFail' : ''; if (d.why) d.type = ''; }).then(soon); }, Promise.resolve()); };   // why: a reason the user can act on, in the language of the screen. What kind of file it is stays open then
-    return each(docs.filter(function (d) { return d.state === 'wait'; }), look).then(function () {
-      return each(docs.filter(function (d) { return d.state === 'drawing'; }), function (d) { return covered(d, /SIP|XLSX/).then(function (by) { if (by && !d.force) { d.state = 'skip'; d.by = by; return; } return readDrawing(d); }); });
+    var step = function (d, fn) { return Promise.resolve().then(function () { return fn(d); }).catch(function (e) { console.error(d.file, e); d.state = 'fail'; d.error = String((e && e.message) || e); d.why = e && e.ocr ? 'impOcrFail' : ''; if (d.why) d.type = ''; }).then(soon); };   // why: a reason the user can act on, in the language of the screen. What kind of file it is stays open then
+    // what waits is looked up each time: a PDF with several SIPs adds lines while it is read, and they come before the drawings too
+    var each = function (state, fn) { var d = docs.filter(function (x) { return x.state === state; })[0]; return d ? step(d, fn).then(function () { if (d.state === state) d.state = 'fail'; return each(state, fn); }) : Promise.resolve(); };
+    return each('wait', look).then(function () {
+      return each('drawing', function (d) { return covered(d, /SIP|XLSX/).then(function (by) { if (by && !d.force) { d.state = 'skip'; d.by = by; return; } return readDrawing(d); }); });
     }).then(function () { return Promise.all(docs.filter(function (d) { return d.state === 'ok' && d.type !== 'XLSX' && !d.noted; }).map(noteSystem)); }).catch(function (e) { console.error(e); }).then(function () { busy = false; if (want !== site) toWant(); if (docs.some(function (d) { return d.state === 'wait' || d.state === 'drawing' || (d.state === 'ok' && d.type !== 'XLSX' && !d.noted); })) return run(); if (!cur) cur = docs.filter(function (d) { return d.doc; })[0] || null; draw(); });
   }
   /* A file that failed is read once more from the beginning: nothing of the first try is kept. */
@@ -68,7 +76,7 @@
           p = p.then(function () { return pdf.getPage(n); }).then(function (pg) { return QcSip.readPage(P, pg); }).then(function (x) { pages.push(x); d.pct = n / pdf.numPages; soon(); });
         })(i);
         return p.then(function () {
-          if (QcSip.isSip(pages)) { d.type = 'SIP'; return readSip(d, pdf, pages).then(function (doc) { return figures(d, pdf, pages, doc); }).then(function (doc) { done(d, doc); }); }
+          if (QcSip.isSip(pages)) { d.type = 'SIP'; pages = partOf(d, pages); return readSip(d, pdf, pages).then(function (doc) { return figures(d, pdf, pages, doc); }).then(function (doc) { done(d, doc); }); }
           var drawing = function () { d.type = 'DWG'; d.nos = QcDrawing.fromName(d.file).nos; d.hasText = pages[0].texts.length > 60; d.texts = pages[0].texts; d.state = 'drawing'; d.pct = 0; };
           // no text, or text without the lines of a form: a scan. A scanned SIP is read from its picture; anything else is a drawing.
           var bare = pages.every(function (x) { return x.texts.length < 12; }) || pages[0].v.length + pages[0].hl.length < 20;
@@ -87,6 +95,18 @@
       });
     });
   }
+  /* Several SIPs in one PDF (制程, 入庫 and 出貨 one after the other), each with its own 文件編號: a line in the list for each,
+   * checked and saved by itself. The file is read once for every one of them. A scan is not taken apart. */
+  function partOf(d, pages) {
+    pages.forEach(function (x, k) { x.n = k + 1; });   // the page in the file, whatever is left out
+    var parts = QcSip.split(pages); if (parts.length < 2) return pages;
+    if (!d.part) {
+      d.parts = parts.map(function (x, k) { return x.no || String(k + 1); }); d.part = d.parts[0];
+      docs.splice.apply(docs, [docs.indexOf(d) + 1, 0].concat(d.parts.slice(1).map(function (x) { return { file: d.file, size: d.size, blob: d.blob, state: 'wait', pct: 0, type: '', part: x, parts: d.parts }; })));
+    }
+    return (parts[d.parts.indexOf(d.part)] || parts[0]).pages;
+  }
+  function nameOf(d) { return d.file + (d.part ? ' · ' + d.part : ''); }
   /* A scan has no text to read: each page is drawn as a picture, 1684 x 1190 page units for an A4 sheet like a page of text,
    * SCAN_K pixels to the unit. */
   var SCAN_K = 2;
@@ -126,7 +146,7 @@
     // a list of gaps whose numbers are pictures is read as a whole further on: it is left alone here
     var skip = {}; QcSip.parse(pages, d.file).unread.forEach(function (u) { if (u.kind === 'gap') (skip[u.page] = skip[u.page] || []).push(u.box); });
     return drawnText(d, pdf, pages, skip).then(function (lost) {
-      return readRest(d, pdf, pages).then(function (doc) { if (lost.length) doc.warnings.push({ k: 'drawnUnread', page: lost.join(', ') }); return doc; });
+      return readRest(d, pdf, pages).then(function (doc) { if (lost.length) doc.warnings.push({ k: 'drawnUnread', page: lost.join(', ') }); doc.at = pages.map(function (x) { return x.n; }); return doc; });
     });
   }
   /* Writing that the file holds as a drawing ("8kgf" behind "螺絲強度≥", a part number in outlined letters) is not in its
@@ -137,7 +157,7 @@
     var K = 3, lost = [];
     return pages.reduce(function (p, pg, k) {
       var boxes = null;
-      return p.then(function () { return pdf.getPage(k + 1); }).then(function (page) {
+      return p.then(function () { return pdf.getPage(pg.n); }).then(function (page) {
         var vp = page.getViewport({ scale: 2 * K, rotation: pg.rotation }), c = document.createElement('canvas'); c.width = Math.round(vp.width); c.height = Math.round(vp.height);
         var g = c.getContext('2d', { willReadFrequently: true });
         return page.render({ canvasContext: g, viewport: vp }).promise.then(function () {
@@ -174,7 +194,7 @@
     doc.unread.forEach(function (u) { (byPage[u.page] = byPage[u.page] || []).push(u); });
     d.state = 'ocr'; d.pct = 0; soon();
     return Object.keys(byPage).reduce(function (p, k) {
-      return p.then(function () { return pdf.getPage(+k + 1); }).then(function (page) {
+      return p.then(function () { return pdf.getPage(pages[k].n); }).then(function (page) {
         var pg = pages[k], vp = page.getViewport({ scale: 2 * K, rotation: pg.rotation }), c = document.createElement('canvas'); c.width = Math.round(vp.width); c.height = Math.round(vp.height);
         var g = c.getContext('2d', { willReadFrequently: true });
         function ink(b) {
@@ -201,7 +221,8 @@
     });
   }
   /* The drawing side of each page as a picture. Every item of the page opens it; a ring shows the balloon where the
-   * page carries its number as text. One picture per page, named by its SHA-256, so it is stored once. */
+   * page carries its number as text. One picture per page, named by its SHA-256, so it is stored once. An item whose text
+   * is a picture in its cell opens that picture (own). */
   var figData = {};   // hash -> JPEG data URL, for every file on this screen
   function figures(d, pdf, pages, doc) {
     var of = d.figOf = {};
@@ -210,18 +231,18 @@
       var b = f.box, cut = document.createElement('canvas'); cut.width = Math.round((b.r - b.l) * k); cut.height = Math.round((b.b - b.t) * k);
       var g = cut.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cut.width, cut.height); g.drawImage(src, b.l * s, b.t * s, (b.r - b.l) * s, (b.b - b.t) * s, 0, 0, cut.width, cut.height);
       var data = cut.toDataURL('image/jpeg', 0.72); if (data.length > 1800000) data = cut.toDataURL('image/jpeg', 0.45);
-      var h = QcSha256(data); figData[h] = data; of[f.pi] = h;
+      var h = QcSha256(data); figData[h] = data; of[f.own || f.pi] = h;
     }
-    return (doc.figs || []).filter(function (f) { return doc.items.some(function (i) { return i.pi === f.pi; }); }).reduce(function (p, f) {
+    return (doc.figs || []).filter(function (f) { return doc.items.some(function (i) { return f.own ? i.own === f.own : i.pi === f.pi; }); }).reduce(function (p, f) {
       var pg = pages[f.pi], b = f.box, k = Math.min(1.6, 1500 / (b.r - b.l));
       if (pg.canvas) return p.then(function () { keep(f, pg.canvas, pg.K, Math.min(pg.K, k)); });   // a scan: the picture is already there
-      return p.then(function () { return pdf.getPage(f.pi + 1); }).then(function (page) {
+      return p.then(function () { return pdf.getPage(pg.n); }).then(function (page) {
         var vp = page.getViewport({ scale: 2 * k, rotation: pg.rotation });
         var c = document.createElement('canvas'); c.width = Math.round(vp.width); c.height = Math.round(vp.height);
         return page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise.then(function () { keep(f, c, k, k); });
       });
     }, Promise.resolve()).catch(function (e) { console.error(d.file, e); doc.warnings.push({ k: 'figFail' }); }).then(function () {
-      doc.items.forEach(function (i) { i.fig = of[i.pi] ? { h: of[i.pi], at: i.at || [] } : null; });
+      doc.items.forEach(function (i) { var h = of[i.own] || of[i.pi]; i.fig = h ? { h: h, at: i.at || [] } : null; });
       return doc;
     });
   }
@@ -257,6 +278,9 @@
         spec: i.kind === 'quant' ? [2, 3, 4].map(function (k) { return rows[i.row - 1][rows[1].map(String).indexOf('作業群組') + k]; }).join(' / ') : '' }); }) };
   }
   function done(d, doc) {
+    // one of several SIPs of a file says which reports it is for, whatever its layout: the others have their own
+    if (d.part && doc.processes.length < 4 && !doc.warnings.some(function (w) { return /^(some|marked)Reports$/.test(w.k); })) doc.warnings.push({ k: 'someReports', procs: doc.processes.slice() });
+    else if (d.part && doc.processes.length === 4) doc.warnings.push({ k: 'sameReports' });   // its title names no report: shown while another one of the file is for the same
     d.doc = doc; d.state = 'ok'; d.wo = {};   // wo: category -> kinds of work order that do not check it
     // the reports of a file are what its items are ticked for: one place to set, see the table of drawDoc
     Object.defineProperty(d, 'procs', { enumerable: true, configurable: true, get: function () { return procsOf(d); } });
@@ -264,20 +288,20 @@
     d.groups = (doc.products.length ? doc.products : [{ name: doc.name, nos: [] }]).map(function (p) {
       var known = A.parts().map(function (x) { return up(x.no); });
       var own = p.nos.filter(function (n) { return known.indexOf(up(n)) >= 0 || /^S[A-Z0-9]{2}\./i.test(n); });
-      return { name: p.name, nos: (own.length ? own : p.nos).join(', '), all: p.nos, on: true, kind: kindOf(doc.processes) };
+      return { name: p.name, nos: (own.length ? own : p.nos).join(', '), all: p.nos, on: true, kind: doc.kind || kindOf(doc.processes) };
     });
     if (!doc.products.length) doc.items.forEach(function (i) { i.applies = [doc.name]; });
-    doc.items.forEach(function (i) { i.on = true; i.skip = i.skip || {}; firstReports(d, i); });   // a SIP starts with every report but IQC, the plant takes off what is not needed; the other files are made for certain reports
+    doc.items.forEach(function (i) { i.on = true; i.skip = i.skip || {}; firstReports(d, i); });
     if (!cur) cur = d;
   }
 
   /* ---------- checks ---------- */
-  var HARD = ['no-balloon', 'fig-differs', 'no-class', 'no-tolerance', 'ocr-low', 'ocr-check', 'scan-read', 'drawn-text', 'pm-guess', 'dia-guess', 'key-no-tol', 'applies-guess', 'applies-open', 'no-guess', 'from-picture', 'see-picture', 'no-unit', 'general-tol', 'usl-equals-lsl', 'one-sided-upper', 'same-name'];
+  var HARD = ['no-balloon', 'fig-differs', 'split-guess', 'cls-two', 'no-class', 'no-tolerance', 'ocr-low', 'ocr-check', 'scan-read', 'drawn-text', 'pm-guess', 'dia-guess', 'key-no-tol', 'applies-guess', 'applies-open', 'no-guess', 'from-picture', 'see-picture', 'no-unit', 'general-tol', 'usl-equals-lsl', 'one-sided-upper', 'same-name'];
   function flagsOf(i) {
     return HARD.filter(function (f) {
       if (i.flags.indexOf(f) < 0) return false;
       if (f === 'usl-equals-lsl') return i.kind === 'quant' && i.usl === i.lsl; if (f === 'one-sided-upper') return i.usl == null;
-      if (f === 'no-class') return !i.cls; if (f === 'no-unit') return !i.unit;
+      if (f === 'no-class' || f === 'cls-two') return !i.cls; if (f === 'no-unit') return !i.unit;
       if (f === 'no-tolerance') return i.kind === 'qual' || (i.usl == null && i.lsl == null) || i.usl === i.lsl;
       return true;
     });
@@ -285,7 +309,13 @@
   /* 類別 of a part number: finished, semi-finished or raw material. A first guess by the reports of the file; the plant sets it. */
   var KINDS = ['FG', 'SFG', 'RM'];
   function kindOf(procs) { return procs.indexOf('FQC') >= 0 || procs.indexOf('OQC') >= 0 ? 'FG' : procs.join() === 'IQC' ? 'RM' : procs.length ? 'SFG' : ''; }
-  function firstReports(d, i) { PROCS.forEach(function (p) { if (d.type === 'SIP' ? p === 'IQC' : (d.doc.processes || []).indexOf(p) < 0) i.skip[p] = true; }); }
+  /* The reports an item starts in. A SIP: every one but IQC, the plant takes off what is not needed. One that marks its
+   * reports with ▲ (中山): only those (2026-12-30), so that the SIP of the line and that of the shipment, of one part number,
+   * do not replace each other. A row without a ▲ goes where the rest of the file goes. Other files are made for certain reports. */
+  function firstReports(d, i) {
+    var m = d.type !== 'SIP' ? d.doc.processes || [] : (d.doc.marked || []).length ? i.reps || d.doc.marked : PROCS.filter(function (p) { return p !== 'IQC'; });
+    PROCS.forEach(function (p) { if (m.indexOf(p) < 0) i.skip[p] = true; });
+  }
   function noReport(i) { return PROCS.every(function (q) { return (i.skip || {})[q]; }); }
   /* Does the item go into a standard at all: is it on, for a part that is on? */
   function hasPart(d, i) { return d.groups.some(function (g) { return g.on && i.applies.indexOf(g.name) >= 0; }); }
@@ -332,6 +362,11 @@
   }
   function nosOf(g) { return g.nos.split(/[,，;；\s]+/).map(up).filter(function (x, k, all) { return x && all.indexOf(x) === k; }); }   // each number once: twice would be saved as two versions
   function count(k, n) { return t(k).replace('{n}', n); }
+  /* Another SIP of the same file that would be saved for the same part and report: the later one takes the place of this one. */
+  function rival(d) {
+    var on = function (x) { return x.groups.reduce(function (l, g) { return l.concat(g.on ? nosOf(g) : []); }, []); }, nos = on(d), procs = procsOf(d);
+    return docs.some(function (o) { return o !== d && o.part && o.file === d.file && o.size === d.size && o.doc && on(o).some(function (n) { return nos.indexOf(n) >= 0; }) && procsOf(o).some(function (p) { return procs.indexOf(p) >= 0; }); });
+  }
   function problems(d) {
     var out = [];
     var parts = d.groups.filter(function (g) { return g.on; }); if (!parts.length || parts.some(function (g) { return !nosOf(g).length; })) out.push(t('impNeedPart'));   // a part without a number would be stored nowhere
@@ -411,7 +446,7 @@
     if (A.sites && !site) { $('#impSite').focus(); return A.toast(t('impNeedSite')); }
     // what is complete is saved; a file that still misses something stays on the screen
     ready = ready.filter(function (d) { return bad.indexOf(d) < 0; });
-    function left() { bad = bad.filter(function (d) { return problems(d).length; }); if (bad.length && !(cur && cur.doc && cur.state === 'ok' && problems(cur).length)) { cur = bad[0]; draw(); } return bad.length ? t('impLeft') + '：' + bad.map(function (d) { return d.file + '（' + problems(d).join('、') + '）'; }).join('；') : ''; }
+    function left() { bad = bad.filter(function (d) { return problems(d).length; }); if (bad.length && !(cur && cur.doc && cur.state === 'ok' && problems(cur).length)) { cur = bad[0]; draw(); } return bad.length ? t('impLeft') + '：' + bad.map(function (d) { return nameOf(d) + '（' + problems(d).join('、') + '）'; }).join('；') : ''; }
     if (!ready.length) return A.toast(left());
     var per = ready.map(rowsOf), rows = [].concat.apply([], per), to = site; if (to) rows.forEach(function (r) { r.site_code = to; });
     // what is being saved cannot be changed meanwhile: the screen would show what was not saved
@@ -421,7 +456,9 @@
     // the files and the pictures first: a standard never points to one that is not there
     keepFiles(ready, per).then(function () { return A.saveFigs ? A.saveFigs(Object.keys(used).map(function (h) { return { hash: h, data: figData[h] }; })) : 0; }).then(function () { return A.save(rows); }).then(function (saved) {
       hold(false);
-      ready.forEach(function (d) { d.state = 'saved'; d.site = to; d.saved = saved.filter(function (r) { return r.source_file === d.file; }).map(function (r) { return [to, r.partno, r.process, '#' + r.ver].filter(Boolean).join(' '); }); });
+      // each row to its own line of the list, in the order they were saved: two lines can carry the same number
+      var free = saved.slice().sort(function (a, b) { return a.ver - b.ver; });
+      ready.forEach(function (d, n) { d.state = 'saved'; d.site = to; d.saved = per[n].map(function (r) { var x = free.filter(function (y) { return y.partno === r.partno && y.process === r.process && y.source_file === r.source_file && (y.doc_no || '') === r.doc_no; })[0]; if (x) free.splice(free.indexOf(x), 1); return x; }).filter(Boolean).map(function (r) { return [to, r.partno, r.process, '#' + r.ver].filter(Boolean).join(' '); }); });
       draw(); A.onSaved(saved); var rest = left(); A.toast((to ? to + '　' : '') + t('impSaved') + ' ' + saved.length + (rest ? '。' + rest : ''));
     }).catch(function (e) { hold(false); console.error(e); A.toast((e && e.userMessage) || t('saveFailed')); draw(); });
   }
@@ -530,7 +567,7 @@
       if (d.state === 'read') st = t('impReading') + ' ' + Math.round(d.pct * 100) + '%'; else if (d.state === 'ocr') st = t('impOcr') + ' ' + Math.round(d.pct * 100) + '%';
       else st = t({ wait: 'impWait', drawing: 'impWait', ok: 'impReady', saved: 'impDone', skip: 'impSkip', refused: 'impRefused', fail: 'impFail' }[d.state]);
       var tr = el('tr', { class: (d === cur && docs.length > 1 ? 'cur ' : '') + (d.doc ? 'pickable' : ''), onclick: function () { if (d.doc) { cur = d; draw(); } } }, [
-        el('td', { class: 'txt', text: d.file }), el('td', { class: 'txt', text: d.type ? t('impType' + d.type) : '' }),
+        el('td', { class: 'txt', text: nameOf(d) }), el('td', { class: 'txt', text: d.type ? t('impType' + d.type) : '' }),
         el('td', { class: 'txt', text: d.groups ? d.groups.filter(function (g) { return g.on; }).map(function (g) { return g.nos; }).join(', ') : (d.nos || []).join(', ') }), el('td', { class: 'txt', text: d.doc ? d.doc.rev : '' }),
         el('td', { class: 'num', text: d.doc ? String(n.length) : '' }), el('td', { class: 'num', text: d.doc ? String(n.filter(function (i) { return flagsOf(i).length; }).length) : '' }),
         el('td', { class: 'txt' }, [st, d.state === 'skip' ? el('span', { class: 'muted', text: '（' + d.by + '）' }) : null, d.error ? el('span', { class: 'muted', text: ' ' + (d.why ? t(d.why) : d.error) + ' ' }) : null,
@@ -556,7 +593,7 @@
     // a text that wraps in its cell, so a long one is seen whole; still one line of data
     function area(v, set) { return el('textarea', { text: v == null ? '' : v, class: 'txt', rows: 1, disabled: ro, onkeydown: function (e) { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); e.target.blur(); e.target.focus({ preventScroll: true }); } }, onchange: function (e) { set(e.target.value.replace(/\s*\n\s*/g, ' ').trim()); status(); } }); }
     var status = function () { var p = problems(d), s = $('#impMsg'); s.textContent = ro ? '' : p.length ? t('impTodo') + '：' + p.join('、') : t('impOk'); s.className = p.length && !ro ? 'bad' : 'good'; drawHints(); };
-    b.appendChild(el('h3', { text: doc.file }));
+    b.appendChild(el('h3', { text: nameOf(d) }));
     var meta = el('div', { class: 'grid' }, [
       el('label', { class: 'fld' }, [el('span', { text: t('impDocNo') }), inp(doc.docNo, function (v) { doc.docNo = v; })]),
       el('label', { class: 'fld' }, [el('span', { text: t('impRev') }), (function () { var e = inp(doc.rev, function (v) { doc.rev = v; lack(e, !v); }); e.id = 'impRevIn'; return lack(e, !String(doc.rev || '').trim()); })()]),
@@ -575,7 +612,7 @@
     function spot(w, page) {
       if (/^(noRev|exportRev|revDiffers)$/.test(w.k)) return { css: '#imp #impRevIn' };
       var on = page ? doc.items.filter(function (i) { return i.page === page; }) : [];
-      if (/^(noPart|partDrawn|partDiffers|hasSystem)$/.test(w.k)) {   // the parts this page is about
+      if (/^(noPart|partDrawn|partDiffers|partsFewer|hasSystem)$/.test(w.k)) {   // the parts this page is about
         var g = d.groups.map(function (x, k) { return k; }).filter(function (k) { return on.some(function (i) { return i.applies.indexOf(d.groups[k].name) >= 0; }); });
         return { css: g.length ? g.map(function (k) { return '#imp [data-g="' + k + '"]'; }).join(',') : '#imp [data-g]' };
       }
@@ -596,7 +633,7 @@
       if (w.done || (w.k === 'hasSystem' && want !== site)) return true;   // the plant is changed already: said of the one before
       if (w.k === 'exportRev' && w.was === undefined) w.was = String(doc.rev);
       return w.k === 'noRev' ? !!String(doc.rev || '').trim() : w.k === 'exportRev' ? String(doc.rev) !== w.was && !!String(doc.rev).trim() : w.k === 'noPart' ? d.groups.some(function (g) { return g.on && nosOf(g).length; })
-        : w.k === 'figFail' ? doc.items.every(function (i) { return i.fig; }) : w.k === 'noGeneral' ? !doc.items.some(function (i) { return i.on && i.kind === 'quant' && badLimit(i); }) : false;
+        : w.k === 'markedReports' ? procsOf(d).some(function (p) { return w.procs.indexOf(p) < 0; }) : w.k === 'someReports' ? procsOf(d).every(function (p) { return w.procs.indexOf(p) >= 0; }) : w.k === 'sameReports' ? !rival(d) : w.k === 'partsFewer' ? d.groups.reduce(function (n, g) { return n + (g.on ? nosOf(g).length : 0); }, 0) >= w.n : w.k === 'figFail' ? doc.items.every(function (i) { return i.fig; }) : w.k === 'noGeneral' ? !doc.items.some(function (i) { return i.on && i.kind === 'quant' && badLimit(i); }) : false;
     }
     function sawPicture(page) {
       doc.warnings.forEach(function (w) {
@@ -614,19 +651,22 @@
     }
     function drawHint(w) {
       // a list that could not be read is known by its place in the file, the items by the page number printed on the sheet
-      var pages = w.page && !/^(revDiffers|hasSystem)$/.test(w.k) ? String(w.page).split(/,\s*/).map(function (x) { var f = /^(gap|drawn)Unread$/.test(w.k) && (doc.figs || []).filter(function (y) { return y.pi === +x - 1; })[0]; return { text: f ? f.page : x, page: f ? f.page : x.split(' ')[0] }; }) : [];
+      var pages = w.page && !/^(revDiffers|docDiffers|firstAgain|hasSystem)$/.test(w.k) ? String(w.page).split(/,\s*/).map(function (x) { var f = /^(gap|drawn)Unread$/.test(w.k) && (doc.figs || []).filter(function (y) { return y.pi === +x - 1; })[0]; return { text: f ? f.page : /^(gap|drawn)Unread$/.test(w.k) && doc.at ? String(doc.at[+x - 1]) : x, page: f ? f.page : x.split(' ')[0] }; }) : [];
       var to = pages.length ? pages.map(function (x) { return spot(w, x.page); }) : [spot(w)], head = to.filter(Boolean)[0];
       function link(text, s) { return s ? el('button', { type: 'button', class: 'link', text: text, onclick: function () { go(s); } }) : el('span', { text: text }); }
       var kids = [link(t('impW_' + w.k), head)];
       if (pages.length) pages.forEach(function (x, k) { kids.push(k ? '、' : '（', link(x.text, to[k])); }); else if (w.page) kids.push('（' + w.page);
       if (w.page) kids.push('）');
+      var more = w.s || (w.procs || []).map(A.procName).join('、'); if (more) kids.push('：' + more);
       $('#impHints').appendChild(el('div', { class: 'notice', 'data-k': w.k, 'data-box': 'hint' + w.k + (w.page || '') }, [el('span', {}, kids), el('button', { type: 'button', class: 'hintx', title: t('impHintDone'), 'aria-label': t('impHintDone'), text: '×', onclick: function () { w.done = true; drawHints(); } })]));
     }
-    var due = counted(d), noCls = due.filter(function (i) { return !i.cls; }).length;
+    // two classes marked on the paper: chosen one by one, not with the rest
+    function plainNo(i) { return !i.cls && i.flags.indexOf('cls-two') < 0; }
+    var due = counted(d), noCls = due.filter(plainNo).length;
     b.appendChild(el('div', { class: 'imprep', 'data-box': 'todo' }, [el('span', { id: 'impMsg' }),
       noCls && !ro ? el('span', {}, [count('impSetCls', noCls) + ' ', el('button', { type: 'button', class: 'btn sm', 'data-cls': 'MA', text: 'MA', onclick: function () { setCls('MA'); } }), ' ', el('button', { type: 'button', class: 'btn sm', 'data-cls': 'MI', text: 'MI', onclick: function () { setCls('MI'); } })]) : null,
       el('label', {}, [el('input', { type: 'checkbox', id: 'impOnly', checked: !!d.only, onchange: function (e) { d.only = e.target.checked; if (d.only) d.view = ''; drawDoc(); } }), t('impOnlyCheck')])]));
-    function setCls(c) { due.forEach(function (i) { if (!i.cls) i.cls = c; }); draw(); }   // as many as the line says
+    function setCls(c) { due.forEach(function (i) { if (plainNo(i)) i.cls = c; }); draw(); }   // as many as the line says
     var many = d.groups.length > 1;
     /* One line for each category with a tick for every report; its items are inside, closed until they are needed.
      * An item that differs from its category says so in its own line. */
@@ -762,7 +802,7 @@
           el('div', { class: 'plist', 'data-push': 'list=' + ref }, mine.map(function (i) { return el('div', { class: 'pi' }, [el('span')].concat(about(i, true))); }))]);
       }
       function lacks(i) { return !ro && (!i.cls || badLimit(i)); }
-      function wanting(i) { return [i.cls ? '' : t('impF_no-class'), badLimit(i) ? t('impLackLimit') : ''].filter(Boolean).join('、'); }
+      function wanting(i) { return [i.cls ? '' : t(i.flags.indexOf('cls-two') >= 0 ? 'impF_cls-two' : 'impF_no-class'), badLimit(i) ? t('impLackLimit') : ''].filter(Boolean).join('、'); }
       function plus(k) { var on = d.pick === k; return el('button', { type: 'button', class: 'pm', 'data-add': k, title: t('impPutIn'), 'aria-label': t('impPutIn') + ' ' + nameOf[k], 'aria-expanded': String(on), text: '＋', onclick: function () { d.pick = on ? '' : k; d.find = ''; redo(on ? '[data-add="' + k + '"]' : '.ppick input'); } }); }
       function minus(i, k) { return el('button', { type: 'button', class: 'pm', 'data-out': idx(i), title: t('impTakeOut'), 'aria-label': t('impTakeOut') + ' ' + i.name, text: '－', onclick: function () { takeOut(d, i, p); redo('[data-add="' + k + '"]'); } }); }
       function edit(i, text, lim) { return el('button', { type: 'button', class: 'it' + (lacks(i) ? ' need' : ''), 'data-item': idx(i), 'data-at': placeIn(i, p), title: lacks(i) ? wanting(i) : t('impOpenItem'), onclick: function () { go({ item: i }); } }, [text, lim ? el('span', { class: 'lim' }, lim.replace(/~/g, '~\n').replace(/±/g, '\n±').split('\n').filter(Boolean).map(function (x) { return el('span', { text: x }); })) : null]); }

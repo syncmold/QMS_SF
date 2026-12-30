@@ -367,7 +367,7 @@
       return rest;
     }
     if (proc === 'FAI') return 'items';
-    var unit = it.unit || '', s = group + ' ' + name, feet = /平[整面]度|[腳脚][墊垫]/.test(name), force = /^(kgf?|n$|n[·.\-]?|g$)/i.test(unit) && !/重量/.test(s);
+    var unit = it.unit || '', s = group + ' ' + name, feet = /平[整面]度|[腳脚][墊垫]/.test(name), force = /^(kgf?|n$|n[·.\-]?|g$)/i.test(unit) && !/重量/.test(group.replace(/[(（][^()（）]*[)）]/g, '') + ' ' + name);   // "功能(荧幕重量:3.5kg)" says what hangs on it, not that a weight is measured
     if (proc === 'IQC') return /硬度/.test(s) ? 'hard' : /[強强]度/.test(s) ? 'strong' : /[螺牙]/.test(s) ? 'screw' : unit === '°' || (/角度/.test(s) && !force) ? 'angle' : 'std';
     if (proc === 'IPQC') return force ? 'torque' : 'dims';
     if (!feet && (/gap|step|段差|[間间]隙/i.test(name) || /^[①-⑳][A-Z]$/.test(no))) return 'gap';
