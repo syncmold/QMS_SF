@@ -54,6 +54,7 @@ async function ordinary(browser) {
     if (role === 'inspector') { await x.shot('inspector'); for (const l of ['zh-CN', 'vi', 'th', 'zh-TW']) { await x.page.evaluate((l) => setLang(l), l); await x.page.waitForTimeout(80); ok((await x.menu()) === '', l + ' 換語言後還是沒有'); } }
     await poke(x); ok(!x.writes.length, role + ' 從主控台叫設定的存檔也不會送出：' + x.writes);
     ok((await save(x.page)) === NO, role + ' 不能匯入');
+    await x.page.evaluate(() => renderRoleMap(true)); ok(!(await x.page.evaluate(() => document.getElementById('role-map').childNodes.length + document.getElementById('role-lists').childNodes.length)) && !x.writes.length, role + ' 從主控台叫也不畫對照表、不問名單');
     ok(!x.errors.length, role + ' 頁面錯誤 ' + x.errors.slice(0, 2)); await x.ctx.close();
   }));
   for (const role of ['editor', 'supervisor']) { const s = await open(browser, who(role, { isSupplier: true, supplierCode: 'S1' })); ok((await s.menu()) === '' && (await save(s.page)) === NO, '供應商的 ' + role + ' 也沒有'); await s.ctx.close(); }
@@ -93,8 +94,45 @@ async function admin(browser) {
   ok((await x.menu()) === 'std,log,sys,sec-admin', '管理員三頁都有：' + await x.menu());
   const f = await x.std(); ok(await f.isVisible('#btnStd'), '管理員可以匯入');
   await p.click('#qs-nav-sys'); await p.waitForTimeout(400); ok(await p.isVisible('#tab-sys') && !/匯入名單/.test(await p.innerText('#tab-sys')), '設定頁沒有匯入名單'); await x.shot('admin_settings');
+  await roleMap(x);
   await poke(x); ok(x.writes.includes('POST qms_supplier_list') && x.writes.includes('POST qms_site_config'), '管理員照常能存設定 ' + x.writes);
   ok(!x.errors.length, '頁面錯誤 ' + x.errors.slice(0, 2)); await x.ctx.close();
+}
+
+// 設定頁的「角色權限對照」：這裡寫的是使用者看過的那張表（數字＝右邊幾個角色可以；0＝只看系統管理員名單）。改規則時兩邊要一起改
+const MAP = { homeSee: 5, dashSee: 5, fill: 4, ncr: 4, histSee: 5, signShop: 5, signQa: 3, amendOwn: 4, amendAny: 3, del: 2, trail: 1, cpkSee: 5, cpkSave: 4, stdEdit: 3, stdDel: 2, logSee: 0, sysSee: 0 };
+async function roleMap(x) {
+  const p = x.page, ticks = () => p.evaluate(() => Object.fromEntries([...document.querySelectorAll('#role-map tr[data-do]')].map((r) => [r.dataset.do, [...r.querySelectorAll('td.r')].map((d) => +d.classList.contains('y')).join('')])));
+  const want = Object.fromEntries(Object.entries(MAP).map(([k, n]) => [k, n ? '0'.repeat(5 - n) + '1'.repeat(n) : '']));
+  ok(JSON.stringify(await ticks()) === JSON.stringify(want), '對照表和說好的一樣：' + JSON.stringify(await ticks()));
+  // 表上的勾要和按鈕問的判斷一致：換成每個角色實際問一次
+  const real = await p.evaluate(() => { const o = getCurrentUserRole, g = getSession, s = Object.assign({}, g(), { sysAdmin: false, userName: '本人' }), out = {}; window.getSession = () => s;
+    const rec = (who, sf) => ({ isRecord: true, dbId: 9, site: 'SH', header: { inspector: who, sf: Object.assign({ process: 'FAI', status: 'submitted' }, sf) } });
+    for (const r of ROLE_ORDER) { window.getCurrentUserRole = () => r; const tab = qmsAllowedTabs(); SF.signs = {}; const own = qmsCanAmend('fai_record_a', rec('本人')), other = qmsCanAmend('fai_record_a', rec('同事')); SF.signs = { 9: { reviewer: { name: '別人' } } }; const signed = qmsCanAmend('fai_record_a', rec('本人')); SF.signs = {};
+      const v = { dashSee: tab.includes('dash'), fill: tab.includes('fai'), histSee: tab.includes('hist'), cpkSee: tab.includes('cpk'), signShop: sfCanSign(rec('同事'), 'prodConfirm'), signQa: sfCanSign(rec('同事'), 'reviewer'), amendOwn: own, amendAny: other && signed, ncr: ncrCanEdit({ site_code: 'SH' }), cpkSave: qmsCanAmend('cpk_record_a', { site: 'SH' }), stdEdit: tab.includes('std') && sfCanImport(), stdDel: tab.includes('std') && sfCanDelStd(), trail: QSF_HOST.canAudit() };
+      for (const k in v) out[k] = (out[k] || '') + +v[k]; }
+    window.getCurrentUserRole = o; window.getSession = g; return out; });
+  for (const k in real) ok(real[k] === want[k], k + ' 表上是 ' + want[k] + '，按鈕實際是 ' + real[k]);
+  ok(!/不能編輯歷史記錄|含系統設定/.test(await p.innerText('#tab-sys')), '舊的五行角色說明拿掉了');
+  // 名單：讀不到要說讀不到，不能像沒有人
+  const list = (k) => p.innerText('#role-lists tr[data-list="' + k + '"] td'), settled = () => p.waitForFunction(() => !/讀取中/.test(document.getElementById('role-lists').textContent)), again = async () => { await p.evaluate(() => { _roleLists = null; renderRoleMap(true); }); await settled(); };
+  await settled(); ok(await list('sysadmins') === '讀不到名單' && await list('std_viewers') === '讀不到名單', '讀不到名單：' + await list('sysadmins'));
+  // 函式還沒套用到資料庫（404）、斷線：說讀不到，不停在讀取中
+  const NAMES = '**/rest/v1/rpc/qms_sf_name_lists';
+  for (const [why, how] of [['404', (r) => r.fulfill({ status: 404, contentType: 'application/json', body: '{"code":"PGRST202","message":"Could not find the function"}' })], ['斷線', (r) => r.abort()]]) {
+    await p.route(NAMES, how); await again(); ok(await list('sysadmins') === '讀不到名單' && await list('std_viewers') === '讀不到名單', why + '：' + await list('sysadmins')); await p.unroute(NAMES); }
+  // 先問的比較晚失敗，不能蓋掉後問到的
+  let first = true; const good = JSON.stringify({ sysadmins: [{ name: '丙', active: true }], std_viewers: [] });
+  await p.route(NAMES, async (r) => { if (first) { first = false; await new Promise((d) => setTimeout(d, 500)); return r.abort(); } return r.fulfill({ status: 200, contentType: 'application/json', body: good }); });
+  await p.evaluate(() => { renderRoleMap(true); renderRoleMap(true); }); await p.waitForTimeout(900); ok(await list('sysadmins') === '丙', '晚到的失敗不蓋掉名單：' + await list('sysadmins')); await p.unroute(NAMES);
+  await p.route(NAMES, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ sysadmins: [{ name: '<b>甲</b>', active: true }, { name: '乙', active: false }], std_viewers: [] }) }));
+  await again(); ok(await list('sysadmins') === '<b>甲</b>、乙（已停用）' && await list('std_viewers') === '沒有人', '名單：' + await list('sysadmins') + '／' + await list('std_viewers')); await x.shot('role_map');
+  // 四種語言：頁名和左側選單一樣、字沒被切、換語言格線不動
+  const look = () => p.evaluate(() => { const t = [...document.querySelectorAll('#role-map .rm-tbl, #role-lists .rm-tbl')]; return { cut: t.flatMap((e) => [...e.querySelectorAll('th,td')]).filter((c) => c.scrollWidth > c.clientWidth + 1).map((c) => c.textContent), xs: [...new Set([...t[0].querySelectorAll('td.r')].map((c) => { const r = c.getBoundingClientRect(); return Math.round(r.left * 2) + '-' + Math.round(r.right * 2); }))].join(),
+    pages: [...t[0].querySelectorAll('th[scope=rowgroup]')].map((e) => e.textContent).join('|'), nav: ['home', 'dash', 'fai', 'hist', 'cpk', 'std', 'log', 'sys'].map((k) => document.querySelector('#qs-nav-' + k + ' span').textContent).join('|') }; });
+  const base = await look();
+  for (const l of ['zh-CN', 'vi', 'th', 'zh-TW']) { await p.evaluate((l) => setLang(l), l); await p.waitForTimeout(150); const v = await look();
+    ok(v.pages === v.nav, l + ' 頁名和選單一樣：' + v.pages + ' ／ ' + v.nav); ok(!v.cut.length, l + ' 字被切：' + v.cut); ok(v.xs === base.xs, l + ' 角色欄的格線不動'); if (l !== 'zh-TW') await x.shot('role_map_' + l); }
 }
 
 // 標準依廠區分開：假資料庫，三個廠同一個料號各有一份

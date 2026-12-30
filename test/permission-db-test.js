@@ -109,6 +109,13 @@ const ALL = Object.keys(WHO).concat('stranger', 'anon'), OTHERS = ALL.filter((k)
   for (const w of ALL) ok(((await as(w, 'select qms_sf_is_std_viewer() v')).rows[0] || {}).v === (w === 'auditor') || w === 'anon', w + ' is_std_viewer');
   ok(!!(await as('anon', 'select qms_sf_is_std_viewer()')).err, '沒登入不能問名單');
   for (const w of ALL) for (const q of ['select * from qms_sf_std_viewers', "insert into qms_sf_std_viewers (email) values ('query@t.test')", 'delete from qms_sf_std_viewers']) { r = await as(w, q); ok(!!r.err && !r.n, w + ' 碰不到檢視名單：' + q); }
+  // 設定頁列出兩份名單（QMS_SF_11）：只有系統管理員問得到
+  await db.exec("insert into qms_sf_std_viewers (email) values ('newcomer@t.test')");
+  for (const w of ALL) { r = await as(w, 'select qms_sf_name_lists() v'); ok(SYS.includes(w) ? !r.err && !!r.rows[0].v : !!r.err, w + ' 問名單上有誰：' + (r.err || '')); }
+  const lists = (await as('dto', 'select qms_sf_name_lists() v')).rows[0].v, names = (k, on) => lists[k].filter((x) => x.active === on).map((x) => x.name).sort().join();
+  ok(names('sysadmins', true) === 'DTO,dtolow' && names('sysadmins', false) === 'removed,stopped,supplier', '系統管理員名單：姓名對、停用的有標出來 ' + JSON.stringify(lists.sysadmins));
+  ok(names('std_viewers', true) === 'Auditor,newcomer@t.test' && names('std_viewers', false) === 'removed,stopped,supplier', '只能看檢驗標準的名單：沒登入過的用 Email ' + JSON.stringify(lists.std_viewers));
+  await db.exec("delete from qms_sf_std_viewers where email='newcomer@t.test'");
   // 登入時 oms-login 會照正式 QMS 覆蓋角色，資料庫每次都看當下的角色
   await db.query("update qms_profiles set qms_role='query' where id=$1", [WHO.editor.id]); ok(!(await canImport('editor')) && (await as('editor', STD)).n === 0, '降成「查詢」後馬上不能匯入');
   await db.query("update qms_profiles set qms_role='editor' where id=$1", [WHO.editor.id]);
