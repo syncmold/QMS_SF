@@ -104,6 +104,14 @@ const MAP = { homeSee: 5, dashSee: 5, fill: 4, ncr: 4, histSee: 5, signShop: 5, 
 async function roleMap(x) {
   const p = x.page, ticks = () => p.evaluate(() => Object.fromEntries([...document.querySelectorAll('#role-map tr[data-do]')].map((r) => [r.dataset.do, [...r.querySelectorAll('td.r')].map((d) => +d.classList.contains('y')).join('')])));
   const want = Object.fromEntries(Object.entries(MAP).map(([k, n]) => [k, n ? '0'.repeat(5 - n) + '1'.repeat(n) : '']));
+  // 放在設定頁最下面，預設收合；點標題展開，重畫（名單讀到了、換語言）不會自己收起來。下面量格線要展開才量得到
+  const box = () => p.evaluate(() => { const m = document.getElementById('role-map').closest('.mgr-panel'), seen = ['#role-map', '#role-lists'].map((k) => document.querySelector(k + ' .rm-tbl').checkVisibility({ contentVisibilityAuto: true })); return { last: m === document.getElementById('sys-admin-content').lastElementChild, one: m.contains(document.getElementById('role-lists')), open: m.open === true, seen: seen.every(Boolean), hidden: !seen.some(Boolean) }; });
+  let b = await box(); ok(b.last, '對照表在設定頁最下面'); ok(b.one, '不看角色的名單和對照表同一格'); ok(!b.open && b.hidden, '對照表和名單預設收合 ' + JSON.stringify(b)); await x.shot('role_map_closed');
+  await p.locator('#role-box > .mgr-panel-title').click(); b = await box(); ok(b.open && b.seen, '點標題展開 ' + JSON.stringify(b)); await x.shot('role_map_open');
+  // 它在頁尾：展開要捲進畫面，標題也不能被窄畫面的上方選單蓋住
+  const inView = () => p.waitForFunction(() => { const h = document.querySelector('#role-box > .mgr-panel-title'), s = h.getBoundingClientRect(), t = document.querySelector('#role-map .rm-tbl').getBoundingClientRect(); return h.contains(document.elementFromPoint(s.left + 5, s.top + 5)) && t.top + 200 < innerHeight; }, null, { timeout: 3000 }).then(() => true, () => false);
+  ok(await inView(), '展開後表格捲進畫面');
+  await p.setViewportSize({ width: 800, height: 900 }); for (let i = 0; i < 2; i++) { await p.locator('#role-box > .mgr-panel-title').click(); await p.waitForTimeout(100); } ok(await inView(), '窄畫面展開後標題沒被選單蓋住'); await p.setViewportSize({ width: 1280, height: 900 });
   ok(JSON.stringify(await ticks()) === JSON.stringify(want), '對照表和說好的一樣：' + JSON.stringify(await ticks()));
   // 表上的勾要和按鈕問的判斷一致：換成每個角色實際問一次
   const real = await p.evaluate(() => { const o = getCurrentUserRole, g = getSession, s = Object.assign({}, g(), { sysAdmin: false, userName: '本人' }), out = {}; window.getSession = () => s;
@@ -127,12 +135,14 @@ async function roleMap(x) {
   await p.evaluate(() => { renderRoleMap(true); renderRoleMap(true); }); await p.waitForTimeout(900); ok(await list('sysadmins') === '丙', '晚到的失敗不蓋掉名單：' + await list('sysadmins')); await p.unroute(NAMES);
   await p.route(NAMES, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ sysadmins: [{ name: '<b>甲</b>', active: true }, { name: '乙', active: false }], std_viewers: [] }) }));
   await again(); ok(await list('sysadmins') === '<b>甲</b>、乙（已停用）' && await list('std_viewers') === '沒有人', '名單：' + await list('sysadmins') + '／' + await list('std_viewers')); await x.shot('role_map');
+  b = await box(); ok(b.open && b.seen, '名單重畫後對照表還是展開的');
   // 四種語言：頁名和左側選單一樣、字沒被切、換語言格線不動
-  const look = () => p.evaluate(() => { const t = [...document.querySelectorAll('#role-map .rm-tbl, #role-lists .rm-tbl')]; return { cut: t.flatMap((e) => [...e.querySelectorAll('th,td')]).filter((c) => c.scrollWidth > c.clientWidth + 1).map((c) => c.textContent), xs: [...new Set([...t[0].querySelectorAll('td.r')].map((c) => { const r = c.getBoundingClientRect(); return Math.round(r.left * 2) + '-' + Math.round(r.right * 2); }))].join(),
+  const look = () => p.evaluate(() => { const t = ['#role-map', '#role-lists'].map((s) => document.querySelector(s + ' .rm-tbl')); return { wide: Math.min(...t.map((e) => e.getBoundingClientRect().width)), cut: t.flatMap((e) => [...e.querySelectorAll('th,td')]).filter((c) => c.scrollWidth > c.clientWidth + 1).map((c) => c.textContent), xs: [...new Set([...t[0].querySelectorAll('td.r')].map((c) => { const r = c.getBoundingClientRect(); return Math.round(r.left * 2) + '-' + Math.round(r.right * 2); }))].join(),
     pages: [...t[0].querySelectorAll('th[scope=rowgroup]')].map((e) => e.textContent).join('|'), nav: ['home', 'dash', 'fai', 'hist', 'cpk', 'std', 'log', 'sys'].map((k) => document.querySelector('#qs-nav-' + k + ' span').textContent).join('|') }; });
   const base = await look();
   for (const l of ['zh-CN', 'vi', 'th', 'zh-TW']) { await p.evaluate((l) => setLang(l), l); await p.waitForTimeout(150); const v = await look();
-    ok(v.pages === v.nav, l + ' 頁名和選單一樣：' + v.pages + ' ／ ' + v.nav); ok(!v.cut.length, l + ' 字被切：' + v.cut); ok(v.xs === base.xs, l + ' 角色欄的格線不動'); if (l !== 'zh-TW') await x.shot('role_map_' + l); }
+    ok(v.wide > 700, l + ' 兩張表都量得到 ' + v.wide); ok(v.pages === v.nav, l + ' 頁名和選單一樣：' + v.pages + ' ／ ' + v.nav); ok(!v.cut.length, l + ' 字被切：' + v.cut); ok(v.xs === base.xs, l + ' 角色欄的格線不動'); if (l !== 'zh-TW') await x.shot('role_map_' + l); }
+  await p.locator('#role-box > .mgr-panel-title').click(); b = await box(); ok(!b.open && b.hidden, '再點一次收起來');
 }
 
 // 標準依廠區分開：假資料庫，三個廠同一個料號各有一份
