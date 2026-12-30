@@ -409,6 +409,37 @@ const RES = process.env.RESOURCE || ''; let found = null;
 (function walk(p) { if (found || !fs.existsSync(p)) return; for (const f of fs.readdirSync(p, { withFileTypes: true })) { if (f.isDirectory()) walk(path.join(p, f.name)); else if (/SIP\.pdf$/i.test(f.name)) found = path.join(p, f.name); } })(RES);
 const SIP = process.env.SIP || found, SIDE = process.env.SIP_SIDEWAYS || '';   // SIP_SIDEWAYS: a SIP printed sideways, with its GAP & STEP list drawn as a picture
 (async () => {
+  console.log('• 看不見的控制字元（「整機」中間的 U+007F）');
+  {
+    const DEL = '\u007f', TPL = require(path.join(ROOT, 'lib/templates.js')), DIFF = require(path.join(ROOT, 'lib/stddiff.js')), RPT = require(path.join(ROOT, 'lib/report.js')), J = JSON.stringify;
+    // the made-up page as pdf.js hands it over: the texts go through readPage, where a PDF comes in; its lines are taken from the page
+    const g = paper((g) => {
+      const n = g.texts.find((t) => t.s === '異音'), v = g.texts.find((t) => t.s === '無'), bit = (s, x) => Object.assign({}, n, { s, x, w: s.length * 6, cx: x + s.length * 3 });
+      g.texts.splice(g.texts.indexOf(n), 1, bit('整', 555), bit(DEL + '機', 566), bit(DEL, 545), bit('\u0001\u009f', 590)); v.s = '上推：1.2~2.8kgf'; v.x = 640;
+      g.texts.push(bit('甲\t乙', 20));
+    });
+    const pdf = { rotate: 0, getViewport: () => ({ width: g.w, height: g.h, transform: [2, 0, 0, -2, 0, g.h] }), getOperatorList: () => Promise.resolve({ fnArray: [], argsArray: [] }),
+      getTextContent: () => Promise.resolve({ items: g.texts.map((t) => ({ str: t.s, width: t.w / 2, transform: [t.size / 2, 0, 0, t.size / 2, t.x / 2, (g.h - t.y) / 2] })).concat({ type: 'beginMarkedContent' }) }) };
+    const pg = await SIPJS.readPage({ OPS: {} }, pdf), all = pg.texts.map((t) => t.s);
+    ok(!/[\u0000-\u0008\u007f-\u009f]/.test(all.join('')) && all.includes('機') && all.length === g.texts.length - 2, '讀 PDF 時就去掉；整段都是這種字元的不留 ' + J(all.filter((s) => /機/.test(s))));
+    ok(all.includes('甲\t乙'), 'tab 留著');
+    const m = pg.texts.find((t) => t.s === '機'), w = g.texts.find((t) => t.s === DEL + '機'); ok(Math.abs(m.x - w.x) < 0.01 && Math.abs(m.cx - w.cx) < 0.01, '文字的位置不變，不會換格子');
+    const it = SIPJS.parse([Object.assign(pg, { v: g.v, hl: g.hl, d: g.d })], 'x.pdf').items.find((i) => i.lsl === 1.2); ok(it && it.name === '整機 上推', '匯入後的項目名稱 ' + J(it && it.name));
+
+    // what was saved before still holds it: the same item, not one taken out and another one added
+    const item = (name, o) => Object.assign({ seq: 1, group: '功能', name, kind: 'quant', cls: 'MA', lsl: 1.2, usl: 2.8, nominal: null, unit: 'kgf', method: '推拉力計', decimals: 2, flags: [] }, o);
+    const names = ['整機 TILT 上推', '整機 TILT 下推', '整機 角度 前傾'], old = names.map((n) => item(n.replace('整機', '整' + DEL + '機'))), now = names.map((n) => item(n)), said = (a, b) => { const c = DIFF.diff({ items: a }, { items: b }, (i) => TPL.placeOf('FQC', i)); return c.items.map((x) => x.k + ':' + x.name).concat(c.order ? 'order' : []).join(); };
+    ok(said(old, now) === '' && said(now, old) === '', '舊版帶隱藏字元、新版沒有：沒有差異 ' + said(old, now));
+    ok(said(old, [now[0], item(names[1], { usl: 3 }), now[2], item('整機 LIFT 行程')]) === 'usl:整機 TILT 下推,added:整機 LIFT 行程', '真的改了的照樣列出 ' + said(old, [now[0], item(names[1], { usl: 3 }), now[2], item('整機 LIFT 行程')]));
+    ok(!DIFF.diff({ part_name: '整' + DEL + '機', items: [] }, { part_name: '整機', items: [] }).head.length, '標準的品名也一樣');
+    // the same field of the form, on every report; also for a report from before the place was stored, which goes by the name
+    const qual = (name) => ({ kind: 'qual', group: '外觀', name }), pairs = [[old[0], now[0]], [old[2], now[2]], [qual('毛' + DEL + '邊'), qual('毛邊')], [qual('1.包' + DEL + '裝'), qual('1.包裝')]];
+    for (const p of TPL.PROCESSES) for (const [a, b] of pairs) ok(TPL.placeOf(p, a) === TPL.placeOf(p, b) && TPL.placed(p, a) === TPL.placed(p, b), p + ' 有沒有隱藏字元都排在同一格 ' + J([b.name, TPL.placeOf(p, a), TPL.placeOf(p, b)]));
+    ok(TPL.placeOf('IQC', pairs[2][0]) === 'check.c1' && TPL.plainName(pairs[3][0]) === '包裝', '帶隱藏字元的名稱認得出是哪個檢查項');
+    // a report that was sent is never touched: its fingerprint is made of what it holds
+    const r = RPT.newReport('FQC', { part: 'x', source: 'y', items: [Object.assign({ row: 1 }, old[0])] }), back = RPT.unpack(JSON.parse(J(RPT.pack(r))));
+    ok(back.items[0].name === old[0].name && RPT.canonical(back) === RPT.canonical(r) && RPT.canonical(r).includes('整' + DEL + '機'), '報告裡存的名稱原樣留著，指紋不變');
+  }
   const { chromium } = require('playwright'), TY = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript', '.mjs': 'application/javascript', '.json': 'application/json', '.wasm': 'application/wasm' };
   const b = await chromium.launch(process.env.BROWSER ? { channel: process.env.BROWSER } : {}), c = await b.newContext({ viewport: { width: 1500, height: 950 } }), B = 'http://localhost:9/';
   await c.route(B + '**', (r) => { const p = path.join(ROOT, decodeURIComponent(new URL(r.request().url()).pathname)); return fs.existsSync(p) ? r.fulfill({ path: p, contentType: TY[path.extname(p)] || 'application/octet-stream' }) : r.fulfill({ status: 404, body: '' }); });

@@ -10,9 +10,10 @@
  */
 (function (root) {
   'use strict';
+  var TPL = root.QcTemplates || require('./templates.js');
   var HEAD = ['doc_no', 'doc_rev', 'model', 'part_name', 'part_kind', 'source_type', 'source_file', 'sampling'];
   var KEYS = ['name', 'group', 'cls', 'kind', 'lsl', 'usl', 'nominal', 'unit', 'method', 'samp', 'place', 'noWo', 'fig'];
-  function text(v) { return v == null ? '' : String(v).trim(); }
+  function text(v) { return TPL.visible(v).trim(); }   // "整機" with a hidden character in it, as it was imported before 2026-12-30, is the same name
   /* One value in a form that can be compared: empty, null and missing are the same, 1 and 1.0 as well. */
   function norm(it, k, place) {
     var v = it[k];
