@@ -1,5 +1,6 @@
 /*
  * 簽核（審核、核准、班長、生產確認）：填表時鎖住，送出後由本人登入在報告上按「簽核」。假登入、假資料，網路全部攔截，不連資料庫。
+ * 也測誰能改已送出的報告：「修改」以上，或「輸入」改自己送出、還沒有人簽的。
  * 這裡只測畫面；誰能簽由資料庫把關，測試在 permission-db-test.js 的「簽核」。
  *   NODE_PATH=<有 playwright 的 node_modules> [BROWSER=msedge] [SHOTS=<資料夾>] node test/signoff-ui-test.js
  */
@@ -20,12 +21,14 @@ const ROW = { id: 101, local_key: STORED_AS, form_no: FORM, site_code: 'SH', pro
 
 async function open(browser, user, role, opts) {
   opts = opts || {};
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } }), errors = [], calls = [], signs = (opts.signs || []).slice();
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } }), errors = [], calls = [], signs = (opts.signs || []).slice(), writes = [];
   await ctx.route('**/*', (r) => {
     const q = r.request(), u = new URL(q.url()), json = (b, status) => r.fulfill({ status: status || 200, contentType: 'application/json', body: JSON.stringify(b) });
     if (/supabase\.co$/.test(u.host)) {
       const at = u.pathname.replace('/rest/v1/', '');
-      if (at === 'qms_fai_records' && q.method() === 'GET') return json([ROW]);
+      if (q.method() !== 'GET' && /_records$/.test(at)) writes.push(q.method() + ' ' + at);
+      if (at === 'qms_fai_records' && q.method() === 'GET') return json([Object.assign({}, ROW, { site_code: opts.recSite || 'SH' })].concat(opts.rows || []));
+      if (at === 'qms_cpk_records' && q.method() === 'GET') return json(opts.cpk || []);
       if (at === 'qms_sf_signoffs') return json(signs.map((s, i) => Object.assign({ id: i + 1, record_id: 101 }, s)));
       if (at === 'qms_sf_report_editors') return json((opts.edited ? [{ record_id: 101 }] : []));
       if (at === 'rpc/qms_sf_sign') {
@@ -44,17 +47,17 @@ async function open(browser, user, role, opts) {
   await ctx.addInitScript((s) => {
     if (window !== window.top || sessionStorage.getItem('seeded')) return;
     const t = new Date().toISOString(); sessionStorage.setItem('seeded', '1');
-    sessionStorage.setItem('qms_session', JSON.stringify({ userName: s.user, userKey: s.user, email: 'x@t', site: 'SH', role: s.role, sso: true, token: 'x', loginAt: t, firstLoginAt: t }));
+    sessionStorage.setItem('qms_session', JSON.stringify({ userName: s.user, userKey: s.user, email: 'x@t', site: 'SH', role: s.role, sso: true, token: 'x', loginAt: t, firstLoginAt: t, ...s.more }));
     localStorage.setItem('qms_users', JSON.stringify({ SH: { [s.user]: { name: s.user, role: s.role } } }));
-  }, { user, role });
+  }, { user, role, more: opts.session });
   const page = await ctx.newPage(); page.setDefaultTimeout(10000); const said = [];
   page.on('pageerror', (e) => errors.push(String(e.stack || e))); page.on('dialog', (d) => { said.push(d.message()); d.accept(); });
   await page.goto(HOST); await page.waitForFunction(() => getComputedStyle(document.getElementById('main-page')).display !== 'none');
   await page.waitForFunction((k) => { try { return JSON.parse(localStorage.getItem(k)).dbId === 101; } catch (e) { return false; } }, STORED_AS);
   await page.waitForTimeout(400);
   const hist = async (filter) => {
-    await page.evaluate((f) => { switchTabForce('hist'); document.getElementById('f-sign').value = f || ''; runHistQuery(); }, filter);
-    return page.evaluate(() => [...document.querySelectorAll('#hist-tbody tr[id^="hr-"]')].map((tr) => ({ text: tr.textContent.replace(/\s+/g, ' '), sign: !!tr.querySelector('.rec-sign') })));
+    await page.evaluate((f) => { switchTabForce('hist'); document.getElementById('f-sign').value = f || ''; document.getElementById('f-site').value = ''; /* 有跨廠範圍的人一開始只列本廠 */ runHistQuery(); }, filter);
+    return page.evaluate(() => [...document.querySelectorAll('#hist-tbody tr[id^="hr-"]')].map((tr) => ({ text: tr.textContent.replace(/\s+/g, ' '), sign: !!tr.querySelector('.rec-sign'), edit: getComputedStyle(tr.querySelector('.rec-load')).display !== 'none', del: getComputedStyle(tr.querySelector('.rec-del')).display !== 'none' })));
   };
   const frame = async () => { const h = await page.waitForSelector('#sf-frame', { state: 'attached' }); return h.contentFrame(); };
   // 從歷史查詢打開這張報告（「簽核」或沒有按鈕的人用 sfOpenRecord，和「✍ 簽核」同一條路）
@@ -66,7 +69,7 @@ async function open(browser, user, role, opts) {
   };
   const cells = (f) => f.evaluate(() => [...document.querySelectorAll('[data-sign]')].map((b) => { const td = b.closest('td'), r = td.getBoundingClientRect(), inp = b.parentNode.querySelector('input');
     return { k: b.dataset.sign, can: !b.classList.contains('off') && getComputedStyle(b).visibility === 'visible', value: inp.value, hint: inp.placeholder, readOnly: inp.readOnly, box: [r.x, r.y, r.width, r.height].map(Math.round).join(), btn: Math.round(b.getBoundingClientRect().width) }; }));
-  return { ctx, page, errors, calls, said, hist, openRec, frame, cells, shot: (n) => SHOTS && page.screenshot({ path: path.join(SHOTS, n + '.png'), fullPage: true }) };
+  return { ctx, page, errors, calls, said, signs, writes, hist, openRec, frame, cells, shot: (n) => SHOTS && page.screenshot({ path: path.join(SHOTS, n + '.png'), fullPage: true }) };
 }
 
 (async () => {
@@ -159,6 +162,44 @@ async function open(browser, user, role, opts) {
       const rows = await y.hist();
       ok(!rows[0].sign && (await y.hist('mine')).length === 0, '存過這張報告的人沒有簽核鈕');
       await y.ctx.close();
+    }
+
+    // 同廠五筆：自己送出的（101 沒人簽、102 有人簽）、同事送出的、原版表單、CPK
+    const more = (id, no, inspector, sf) => Object.assign({}, ROW, { id, form_no: no, local_key: 'fai_record_' + no, inspector, header: Object.assign({}, ROW.header, { inspector, sf }) });
+    const MATE = '同事', sfOf = (who) => Object.assign({}, packed, { header: Object.assign({}, packed.header, { inspector: who }) });
+    const ROWS = [more(102, 'SH-FAI-261222-0002', FILLER, sfOf(FILLER)), more(103, 'SH-FAI-261222-0003', MATE, sfOf(MATE)), more(104, 'SH-FAI-261222-0004', FILLER, undefined)];
+    const CPK = [{ id: 1, local_key: 'cpk_record_P-1_x', partno: 'P-1', partname: 'x', inspector: MATE, site_code: 'SH', date: '2026-12-22', points: [], saved_at: '2026-12-22T01:00:00Z', form_no: 'SH-CPK-261222-0001' }];
+    const SIGNED = [{ record_id: 102, slot: 'reviewer', signer_name: '審核者', signed_at: '2026-12-22T03:00:00Z' }];
+    const editable = (rows) => rows.filter((r) => r.edit).map((r) => /SH-(?:FAI|CPK)-261222-\d{4}/.exec(r.text)[0].replace('-261222-000', '')).sort().join();
+    console.log('• 誰能改已送出的紀錄');
+    for (const [role, want] of [['query', ''], ['inspector', 'SH-CPK1,SH-FAI1'], ['editor', 'SH-CPK1,SH-FAI1,SH-FAI2,SH-FAI3,SH-FAI4'], ['supervisor', 'SH-CPK1,SH-FAI1,SH-FAI2,SH-FAI3,SH-FAI4']]) {
+      const x = await open(browser, FILLER, role, { rows: ROWS, cpk: CPK, signs: SIGNED }), p = x.page, rows = await x.hist();
+      ok(rows.length === 5 && editable(rows) === want, role + ' 清單上能改的是 ' + want + '：' + rows.length + ' 筆 ' + editable(rows));
+      ok(rows.every((r) => r.del === (role === 'supervisor')), role + ' 刪除鈕只有「刪除」以上有：' + rows.map((r) => r.del));
+      // 展開明細的「帶入編輯」和清單一致
+      const open5 = await p.evaluate(() => [...document.querySelectorAll('#hist-tbody tr[id^="hr-"]')].map((tr) => { tr.cells[0].click(); const d = document.querySelector('#hist-tbody .hist-detail'), v = d ? /帶入編輯/.test(d.textContent) + ':' + /唯讀/.test(d.textContent) : 'none'; tr.cells[0].click(); return v; }));
+      ok(open5.length === 5 && open5.filter((v) => v === 'true:false').length === want.split(',').filter(Boolean).length && open5.every((v) => v !== 'true:true' && v !== 'false:false'), role + ' 明細和清單一致：' + open5);
+      ok(await p.evaluate(() => ncrCanEdit({ site_code: 'SH' })) === (role !== 'query'), role + ' 不合格報告照舊：「輸入」以上能改');
+      if (role === 'inspector') {
+        await p.evaluate(() => editRecord('fai_record_SH-FAI-261222-0003'));
+        ok(/還沒有人簽核/.test(await p.innerText('#no-perm-toast')) && await p.isVisible('#tab-hist'), '從主控台叫也打不開同事的報告，並說明原因');
+        // 改到一半有人簽了：存的時候重讀簽核，不送出
+        x.signs.push({ record_id: 101, slot: 'reviewer', signer_name: '審核者', signed_at: '2026-12-22T04:00:00Z' });
+        const save = (k) => p.evaluate(([k, sf]) => QSF_HOST.save(sf, k).then(() => 'saved', (e) => e.userMessage || String(e)), [k, packed]);
+        ok(/還沒有人簽核/.test(await save(STORED_AS)) && !x.writes.length, '改到一半有人簽了，存不進去：' + x.writes);
+        x.signs.pop(); ok(await save(STORED_AS) === 'saved' && x.writes.includes('PATCH qms_fai_records'), '沒人簽的照常存 ' + x.writes);
+        ok(await p.evaluate(() => { const o = getSession; const s = Object.assign({}, getSession(), { isSupplier: true, supplierCode: 'S1' }); window.getSession = () => s; const r = [qmsCanAmend('fai_record_a', { isRecord: true, site: 'S1', header: {} }), qmsCanAmend('fai_record_a', { isRecord: true, site: 'SH', header: {} })]; window.getSession = o; return r.join(); }) === 'true,false', '供應商的「輸入」照舊：能改自己公司的，不能改別家的');
+      }
+      ok(!x.errors.length, role + ' 頁面錯誤 ' + x.errors.slice(0, 2)); await x.ctx.close();
+    }
+
+    console.log('• 跨廠查詢範圍：只能看，不能簽也不能改；系統管理員可以簽');
+    for (const [name, session, sign] of [['跨廠唯讀的「修改」', { viewSites: ['GT'] }, false], ['系統管理員', { viewSites: ['GT'], sysAdmin: true }, true]]) {
+      const x = await open(browser, '審核者', 'editor', { session, recSite: 'GT' }), rows = await x.hist();
+      ok(rows.length === 1 && rows[0].sign === sign && !rows[0].edit && !rows[0].del, name + '：看得到、' + (sign ? '有' : '沒有') + '簽核鈕、不能改：' + JSON.stringify(rows));
+      ok((await x.hist('mine')).length === (sign ? 1 : 0), name + '：待我簽核');
+      const c = await x.cells(await x.openRec()); ok(c.length === 2 && c.every((s) => s.can === sign), name + '：報告上的簽核鈕 ' + JSON.stringify(c.map((s) => s.can)));
+      ok(!x.errors.length, name + ' 頁面錯誤 ' + x.errors.slice(0, 2)); await x.ctx.close();
     }
   } finally { await browser.close(); }
   console.log((fails ? 'FAILED ' : 'PASSED ') + (checks - fails) + '/' + checks);

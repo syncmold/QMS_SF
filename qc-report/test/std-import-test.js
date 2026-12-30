@@ -8,7 +8,8 @@ const path = require('path'), fs = require('fs');
 const ROOT = path.resolve(__dirname, '..'), SIPJS = require(path.join(ROOT, 'lib/sip.js')), DWG = require(path.join(ROOT, 'lib/drawing.js'));
 let fails = 0, checks = 0;
 function ok(c, m) { checks++; if (!c) { fails++; console.log('  FAIL ' + m); } }
-const show = (s) => SIPJS.parseSpec(s).map((i) => i.kind === 'qual' ? 'QUAL' + (i.flags.length ? '!' : '') : [i.label, i.lsl, i.usl, i.unit].join(' ')).join(' | ');
+const show = (s, c) => SIPJS.parseSpec(s, c).map((i) => i.kind === 'qual' ? 'QUAL' + (i.flags.length ? '!' : '') : [i.label, i.lsl, i.usl, i.unit].join(' ')).join(' | ');
+const sameC = (s, w) => ok(show(s, true) === w, '（中山版面）' + s + '\n     得到 ' + show(s, true) + '\n     應為 ' + w);
 const same = (s, w) => ok(show(s) === w, s + '\n     得到 ' + show(s) + '\n     應為 ' + w);
 
 console.log('• 標準的項目自動排到報告的哪一格');
@@ -23,6 +24,7 @@ console.log('• 標準的項目自動排到報告的哪一格');
     for (const p of ['FQC', 'OQC']) eq(at(p, g, n, u, no), want, p + ' [' + g + '] ' + no + ' ' + n);
   eq(['①A GAP a/b', '① 尺寸', 'TILT'].map((n, i) => TPL.readings('FQC', { kind: 'quant', group: i === 2 ? '功能' : S, name: n }) + '/' + TPL.readings('OQC', { kind: 'quant', group: i === 2 ? '功能' : S, name: n })).join(), '5/3,3/3,5/6', '量測格數跟著位置');
   eq([at('IPQC', '功能', '上推', 'kgf'), at('IPQC', S, '重量 支架', 'g'), at('IPQC', S, '寬度', 'mm'), at('IQC', '尺寸', '螺絲強度', 'kgf'), at('IQC', '尺寸', '牙孔', 'mm'), at('IQC', '尺寸', '折彎', '°'), at('IQC', '尺寸', '長', 'mm')].join(), 'torque,dims,dims,strong,screw,angle,std', '巡檢、IQC 的量測欄');
+  eq(['功能(荧幕重量:3.5kg)', '功能', '重量'].map((g) => at('IPQC', g, '下压力', 'kgf')).join(), 'torque,torque,dims', '分類括號裡寫的荧幕重量不是檢驗重量');
   // OK / NG: one check named -> that check; two or none -> left to the plant
   for (const [g, n, fqc, ipqc] of [['外觀', '毛刺:孔位及周邊不可有', 'appear.a1', 'appear.a1'], ['外觀', '油污/水漬:不允許有', 'appear.a2', 'appear.a2'], ['油污/水渍', '不允许有:不允许有', 'appear.a2', 'appear.a2'], ['外觀', '外观:不可有刮痕,毛边等瑕疵', 'more', 'more'], ['外觀', '顏色:均勻', 'more', 'more'],
     ['實配', '組裝檢測:3PCS', 'appear.a4', 'appear.a4'], ['功能', '平整度:最外側腳墊與平台間Gap為0mm', 'appear.a7', 'appear.a5'], ['包裝檢驗', '單體包裝:包裝袋不可有破損、油污', 'appear.a8', 'docs.d7'], ['包裝檢驗', '條碼/標籤:字跡清晰，不可有髒污', 'more', 'docs.d8'], ['外箱標示', '外箱標示:不可有脏污', 'more', 'docs.d8'],
@@ -50,6 +52,18 @@ same('参照SFQI-QC19外观检验标准', 'QUAL'); same('面板重量：6.0 KG',
 same('左/右高低差规格：+90°~+92°/-90°~-92°', '左高低差 90 92 ° | 右高低差 -92 -90 °');
 same('-0.3~+0.2A狀態 -0.3+~0.7B狀態', 'A狀態 -0.3 0.2  | B狀態 -0.3 0.7 ');
 same('方板天側到鐵卡勾距離120.9+/-0.1mm', '方板天側到鐵卡勾距離 120.8 121 mm');   // the drawing writes ± as +/-
+
+same('swivel角度：-26°~-30°/26°~30°', 'swivel角度 -30 -26 ° | swivel角度 26 30 °');
+same('管控角度：±90.5°~±93°', '管控角度 90.5 93 ° | 管控角度 -93 -90.5 °');
+same('左/右高低差规格：±90.5~±3°', 'QUAL');   // cannot be a range: a misprint is left as it is written
+sameC('色差值 L:±1.0 A±0.5 B:±0.5', '色差值 L -1 1  | 色差值 A -0.5 0.5  | 色差值 B -0.5 0.5 ');
+same('0.7~1. 3kgf(测试前后推力)', ' 0.7 1.3 kgf'); same('上˚下：20˚±2˚', '上°下 18 22 °');
+same('目视时间5~7秒', 'QUAL'); same('旋转3~5次不可有异音', 'QUAL'); same('静止时间≤4秒', '静止时间 0 4  | QUAL'); same('5±1秒', ' 4 6  | QUAL'); same('间隙0.3~0.5 个别位置', '间隙 0.3 0.5  | QUAL'); same('间距3~5mm', '间距 3 5 mm');
+same('0~0. 25mm', ' 0 0.25 mm'); same('1)长度20±1. 2)宽度30±1', '1)长度 19 21  | 2)宽度 29 31 ');   // a point that ends a sentence is no decimal point
+same('總長L±0.5mm', 'QUAL'); same('孔位B：±0.1mm', 'QUAL');   // no colour: the letter names a dimension
+same('長50±1mm，(寬30±1mm)', '長 49 51 mm | (寬 29 31 mm');
+same('1.0~2.8kgf，(動態:0.5-2.0kgf)', ' 1 2.8 kgf | (動態 0.5 2 kgf'); same('50±1mm，(寬30-32mm)', ' 49 51 mm | (寬 30 32 mm'); same('50±1，(30+0.1/-0.2)', ' 49 51  | ( 29.8 30.1 ');   // a second value in brackets, however it is written
+same('2~3回彈順暢', ' 2 3  | QUAL'); same('0. 7~1.3kgf', ' 0.7 1.3 kgf'); same('1.2~2. 85kgf', ' 1.2 2.85 kgf'); same('-4. 0° ~ -6.0°', ' -6 -4 °'); same('位置度：0.1~0.3', '位置度 0.1 0.3 ');
 
 let paper = null;   // the made-up page, used once more in the browser
 console.log('• SIP 版面：少了左框線、編號和間隙表畫成圖、繁簡重複');
@@ -151,6 +165,138 @@ console.log('• SIP 版面：少了左框線、編號和間隙表畫成圖、�
   ok(cnt(SIPJS.parse([p1(), again('SAS.1G')], 'x.pdf')) === 1, '掃描頁：別頁重複的句子差一兩個字還是同一項');
   ok(cnt(SIPJS.parse([p1(), again('')], 'x.pdf')) === 2, '掃描頁：料號沒讀到的那一頁不合併，寧可多不可少');
   ok(cnt(SIPJS.parse([p1(), again('SAS.1G', (g) => g.texts.forEach((t) => { if (/^實際組/.test(t.s)) t.s = '實際組装5PCS檢測確忍'; }))], 'x.pdf')) === 2, '掃描頁：數字不同就是兩項');
+})();
+
+let sheetC = null;   // the made-up page of the other layout, used once more in the browser
+console.log('• SIP 版面：類別、檢驗項目、檢查工具、檢驗內容（中山）');
+(() => {
+  const text = (s, cx, cy, o) => { const w = s.length * 6; return Object.assign({ s, x: cx - w / 2, y: cy + 3.5, w, size: 10, rot: false, dir: 0, cx, cy }, o); };
+  const C = (l) => l[0] + ' [' + (l[1] == null ? '' : l[1] + '~' + l[2]) + ']';
+  const page = (o) => {
+    o = Object.assign({ no: 'QT-SIP-PQC-0001', n: '第1页共2页', model: 'DEMO Column/Base/Vesa', rec: ['首/末件', '巡检记录'] }, o);
+    const g = { w: 1200, h: 850, rotation: 0, texts: [], v: [], hl: [], d: [], im: [] }, t = (...a) => g.texts.push(text(...a));
+    const cell = (l, r, a, b, s, more) => { g.hl.push([a, l, r], [b, l, r]); g.v.push([l, a, b], [r, a, b]); (Array.isArray(s) ? s : [s]).filter(Boolean).forEach((x, i, all) => t(x, (l + r) / 2, (a + b) / 2 + (i - (all.length - 1) / 2) * 16, more)); };
+    t(o.title || '制程检验规范', 400, 35, { size: 20 });
+    // the head is taller than on the other forms: the part number stands at 0.18 of the page
+    [['文件编号', o.no, '页码', o.n], ['版本', 'A1.0', '机种', o.model], ['参照图面', '成品图面', '客户', 'DEMO'], ['料号', '99.T0001.0001', '日期', '']].forEach((r, i) => { const y = 50 + i * 30; [20, 120, 400, 520].forEach((x, k) => cell(x, [120, 400, 520, 800][k], y, y + 30, r[k])); });
+    if (o.list === false) return g;
+    const H = [[600, 660, '类别'], [660, 760, '检验项目'], [760, 830, '检查工具'], [830, 1030, '检验内容'], [1030, 1070, o.rec[0]], [1070, 1110, o.rec[1]], [1110, 1135, 'CR'], [1135, 1160, 'MAJ'], [1160, 1185, 'MIN']];
+    H.forEach((h) => cell(h[0], h[1], 170, 200, h[2]));
+    const marks = (a, b, on) => [4, 5, 6, 7, 8].forEach((k) => cell(H[k][0], H[k][1], a, b, on.includes(k) ? '▲' : ''));
+    cell(600, 660, 200, 340, '外观'); cell(660, 760, 200, 240, '毛边'); cell(760, 830, 200, 240, '目视'); cell(830, 1030, 200, 240, ['1.边缘不可有毛边;', '2.目视5~7秒']); marks(200, 240, [4, 5, 8]);
+    // the sentence runs over the tool column, what stands before it is the tool; below it a table that is a picture
+    cell(660, 760, 240, 340, '目视/菲林卡'); cell(760, 1030, 240, 280, '检验要求：目视距离30~50cm'); cell(760, 1030, 280, 340, ''); marks(240, 340, [4, 5, 8]); g.im.push({ l: 764, r: 1026, t: 284, b: 336 });
+    cell(600, 660, 340, 460, ['功能', '(荧幕重量:3.5kg)']); cell(660, 760, 340, 400, 'Lift力'); cell(760, 830, 340, 460, '推拉力计'); cell(830, 1030, 340, 400, ['◇下压力：2.0±0.5kgf(底部不测)', '◇上升力：2.2±0.5kgf']); marks(340, 400, [4, 5, 7]);
+    cell(660, 760, 400, 460, '角度'); cell(830, 1030, 400, 460, ['◇左右角度:-26°~-30°/26°~30°', '◇旋转角度:±90.5°~±93°']); marks(400, 460, [5, 7]);
+    // category and item are one cell, the tool has its make on a second line, a place stands above its values
+    cell(600, 760, 460, 540, '间隙/段差'); cell(760, 830, 460, 540, ['厚薄规', 'DEMO']); cell(830, 1030, 460, 540, ['1.甲盖与乙壳', 'GAP:0.3±0.3mm', 'Step:0.0±0.5mm', '2.丙盖与丁壳GAP:0.0~0.6mm']); marks(460, 540, [4, 7]);
+    // two sentences side by side
+    cell(600, 760, 540, 580, '行程'); cell(760, 830, 540, 580, '量尺'); cell(830, 930, 540, 580, '升降:130±5mm'); cell(930, 1030, 540, 580, '单机:120±4mm'); marks(540, 580, [4, 6]);
+    // a line across the whole table: no item, unless it asks for something. A word in a column for marks belongs to no item
+    cell(600, 1185, 580, 620, '以下空白行'); cell(600, 1185, 620, 660, '全部螺丝不可漏锁'); cell(600, 760, 660, 700, '条码'); cell(760, 830, 660, 700, '目视'); cell(830, 1030, 660, 700, '条码不可漏贴'); marks(660, 700, [7]); t('备注字', 1050, 680);
+    t('支架示意图', 300, 400); if (o.more) o.more(g, cell, t); return g;
+  };
+  sheetC = page;
+  const d = SIPJS.parse([page()], 'x.pdf'), rows = (x) => x.items.filter((i) => i.group !== '圖面註記').map((i) => [i.group, i.name, i.kind === 'quant' ? i.lsl + '~' + i.usl + i.unit : 'OK', i.cls, i.method, i.samp].join('｜'));
+  const R = '首/末件、巡检记录', want = ['外观｜毛边:边缘不可有毛边｜OK｜MI｜目视｜' + R, '外观｜毛边:目视5~7秒｜OK｜MI｜目视｜' + R, '外观｜外观:检验要求：目视距离30~50cm｜OK｜MI｜目视/菲林卡｜' + R, '外观｜外观:圖片內容（見附圖）｜OK｜MI｜目视/菲林卡｜' + R,
+    '功能(荧幕重量:3.5kg)｜Lift力 下压力 (底部不测)｜1.5~2.5kgf｜MA｜推拉力计｜' + R, '功能(荧幕重量:3.5kg)｜Lift力 上升力｜1.7~2.7kgf｜MA｜推拉力计｜' + R,
+    '功能(荧幕重量:3.5kg)｜角度 左右角度 (−)｜-30~-26°｜MA｜推拉力计｜巡检记录', '功能(荧幕重量:3.5kg)｜角度 左右角度 (＋)｜26~30°｜MA｜推拉力计｜巡检记录', '功能(荧幕重量:3.5kg)｜角度 旋转角度 (＋)｜90.5~93°｜MA｜推拉力计｜巡检记录', '功能(荧幕重量:3.5kg)｜角度 旋转角度 (−)｜-93~-90.5°｜MA｜推拉力计｜巡检记录',
+    '间隙/段差｜间隙/段差 甲盖与乙壳 GAP｜0~0.6mm｜MA｜厚薄规 DEMO｜首/末件', '间隙/段差｜间隙/段差 甲盖与乙壳 Step｜-0.5~0.5mm｜MA｜厚薄规 DEMO｜首/末件', '间隙/段差｜间隙/段差 丙盖与丁壳GAP｜0~0.6mm｜MA｜厚薄规 DEMO｜首/末件', '行程｜行程 升降｜125~135mm｜CR｜量尺｜首/末件', '行程｜行程 单机｜116~124mm｜CR｜量尺｜首/末件', '条码｜条码:条码不可漏贴｜OK｜MA｜目视｜'];
+  want.forEach((w, i) => ok(rows(d)[i] === w, '第 ' + (i + 1) + ' 項：得到 ' + rows(d)[i] + '，應為 ' + w)); ok(rows(d).length === want.length, '項目數 ' + rows(d).length + '，應為 ' + want.length + '：' + rows(d).slice(want.length).join(' / '));
+  ok(d.items.every((i) => i.page === '2-1') && d.docNo === 'QT-SIP-PQC-0001' && d.rev === 'A1.0' && d.kind === 'FG' && d.products[0].nos.join() === '99.T0001.0001' && !d.warnings.some((w) => w.k === 'partUnread'), '頁首較高也讀得到料號；頁碼照蘇州寫法 ' + JSON.stringify([d.items[0].page, d.docNo, d.rev, d.kind, d.products]));
+  ok(d.processes.join() === 'FAI,IPQC' && d.marked.join() === 'FAI,IPQC' && d.warnings.some((w) => w.k === 'markedReports' && w.procs.join() === 'FAI,IPQC') && !d.warnings.some((w) => w.k === 'someReports') && d.warnings.some((w) => w.k === 'partsFewer'), '打 ▲ 的是哪些報告、料號比零件少，都提示 ' + JSON.stringify(d.warnings));
+  { const reps = (x) => x.items.filter((i) => i.group !== '圖面註記').map((i) => (i.reps || []).join('+')).join(), noMark = (x) => { x.texts = x.texts.filter((t) => t.s !== '▲'); return x; };
+    ok(reps(d) === 'FAI+IPQC,FAI+IPQC,FAI+IPQC,FAI+IPQC,FAI+IPQC,FAI+IPQC,IPQC,IPQC,IPQC,IPQC,FAI,FAI,FAI,FAI,FAI,', '每一項記得自己的 ▲ 打在哪張報告 ' + reps(d));
+    const out = SIPJS.parse([page({ rec: ['入库记录', '出货记录'] })], 'x.pdf'); ok(out.marked.join() === 'FQC,OQC' && reps(out).startsWith('FQC+OQC,'), '入庫、出貨兩欄各是各的報告 ' + reps(out));
+    const bare = SIPJS.parse([noMark(page())], 'x.pdf'); ok(!bare.marked.length && bare.warnings.some((w) => w.k === 'someReports' && w.procs.join() === 'FAI,IPQC') && !bare.warnings.some((w) => w.k === 'markedReports'), '一個 ▲ 都沒讀到：不替人決定，只提示表頭寫的報告 ' + JSON.stringify(bare.warnings));
+    const one = page({ n: '第1页共2页' }), two = page({ n: '第2页共2页', rec: ['巡检记录', '出货记录'] }), both = SIPJS.parse([one, two], 'x.pdf').items.find((i) => /升降/.test(i.name)); ok([...new Set(both.reps)].join() === 'FAI,IPQC', '同一項寫在兩頁，只留一筆，兩頁的 ▲ 都算 ' + JSON.stringify(both.reps)); }
+  ok(d.notes.some((n) => n.s === '以下空白行') && d.notes.some((n) => n.s === '备注字') && d.items.some((i) => i.group === '圖面註記' && i.spec === '全部螺丝不可漏锁') && d.notes.some((n) => n.s === '支架示意图'), '沒變成項目的字留在下面，不丟掉 ' + JSON.stringify(d.notes));
+  const pic = d.items.find((i) => i.own), of = d.figs.find((f) => f.own); ok(pic && of && pic.own === of.own && pic.flags.includes('see-picture') && of.box.l === 760 && of.box.t === 280 && d.figs.some((f) => !f.own && f.box.r === 600), '格子裡是圖片：自己一張附圖 ' + JSON.stringify(d.figs));
+  ok(!SIPJS.parse([page({ model: 'DEMO Column' })], 'x.pdf').warnings.some((w) => w.k === 'partsFewer'), '只有一種零件就不提示料號');
+  // other ways to write a cell: what counts is that no limit stands under a wrong name and no demand goes missing
+  const cellOf = (lines, o) => { const g = page(Object.assign({ list: false }, o)), H = [[600, 660, '类别'], [660, 760, '检验项目'], [760, 830, '检查工具'], [830, 1030, '检验内容'], [1030, 1070, '首/末件'], [1070, 1110, '巡检'], [1110, 1135, 'CR'], [1135, 1160, 'MAJ'], [1160, 1185, 'MIN']];
+    const cell = (l, r, a, b, s) => { g.hl.push([a, l, r], [b, l, r]); g.v.push([l, a, b], [r, a, b]); (Array.isArray(s) ? s : [s]).filter(Boolean).forEach((x, i, all) => g.texts.push(text(x, (l + r) / 2, (a + b) / 2 + (i - (all.length - 1) / 2) * 16))); };
+    H.forEach((h, k) => { cell(h[0], h[1], 170, 200, h[2]); cell(h[0], h[1], 200, 320, ['功能', (o || {}).item || 'Lift力', (o || {}).tool || '推拉力计', lines, '▲', '', (o || {}).two ? '▲' : '', '▲', ''][k]); }); if (o && o.more) o.more(g, cell, (...a) => g.texts.push(text(...a))); return g; };
+  const read = (lines, o) => SIPJS.parse([cellOf(lines, o)], 'x.pdf'), short = (l, o) => read(l, o).items.map((i) => i.name + C([i.kind, i.lsl, i.usl]).replace(/^\w+/, '')).join(' | ');
+  const is = (l, w, m, o) => { const g = short(l, o); ok(g === w, m + '：得到 ' + g + '，應為 ' + w); };
+  is(['下压力', '2.0±0.5kgf', '上升力', '2.2±0.6kgf'], 'Lift力 下压力 [1.5~2.5] | Lift力 上升力 [1.6~2.8]', '名稱在數值上方，沒有編號');
+  is(['①甲盖与乙壳', 'GAP:0.3±0.3mm', '②丙盖与丁壳', 'GAP:0.2±0.1mm'], 'Lift力 ①甲盖与乙壳 GAP [0~0.6] | Lift力 ②丙盖与丁壳 GAP [0.1~0.3]', '名稱用圈起來的編號');
+  is(['一、甲盖与乙壳', '0.3±0.3mm', '二、丙盖与丁壳', '0.2±0.1mm'], 'Lift力 甲盖与乙壳 [0~0.6] | Lift力 丙盖与丁壳 [0.1~0.3]', '名稱用一、二、');
+  is(['下压力:1.5~2.5kgf(底部', '10~20mm不做测试)'], 'Lift力 下压力 (底部 10~20mm不做测试) [1.5~2.5]', '括號換行，裡面的數字不是另一項');
+  is(['1.外观颜色均匀', '光泽度:5.0±1.0°'], 'Lift力:外观颜色均匀 [] | Lift力 光泽度 [4~6]', '要求站在數值上方，仍是自己一項');
+  is(['0.7~1.3kgf（挡点不可有干涉）'], 'Lift力 (挡点不可有干涉) [0.7~1.3] | Lift力:挡点不可有干涉 []', '括號裡的要求另列一項，才有地方判定');
+  is(['(90°)Gap:0.2~0.5mm；Step:-0.3~0.2mm'], 'Lift力 (90°)Gap [0.2~0.5] | Lift力 (90°)Step [-0.3~0.2]', '一行開頭的條件，後面的數值也適用'); is(['间隙：0.3以内'], 'Lift力 间隙 [0~0.3]', '「以内」用量具量，是上限');
+  is(['色差值 L：±1.0 A±0.5；光泽度：3°~8°(色差值仅', '供参考）'], 'Lift力 色差值 L (色差值仅供参考) [-1~1] | Lift力 色差值 A (色差值仅供参考) [-0.5~0.5] | Lift力 光泽度 [3~8]', '「色差值仅供参考」跟著色差值，不跟著光澤度');
+  // a place without a number above a list of its own; the same place said once for GAP and Step
+  is(['注：单机角度', '◇前倾:-4°~0°', '◇后仰:23°~27°', '整机角度', '◇前倾:-5°~0°', '◇后仰:20°~25°'], 'Lift力 单机角度 前倾 [-4~0] | Lift力 单机角度 后仰 [23~27] | Lift力 整机角度 前倾 [-5~0] | Lift力 整机角度 后仰 [20~25]', '第二個沒編號的名稱，下面的數值歸它');
+  is(['A面:', '平整度≤0.3mm', 'B面:', '平整度≤0.5mm'], 'Lift力 A面 平整度 [0~0.3] | Lift力 B面 平整度 [0~0.5]', '名稱以冒號結尾');
+  is(['左侧', '①50±1mm', '②30±1mm', '右侧', '①51±1mm', '②31±1mm'], 'Lift力 左侧 ① [49~51] | Lift力 左侧 ② [29~31] | Lift力 右侧 ① [50~52] | Lift力 右侧 ② [30~32]', '名稱下面是有編號的數值');
+  is(['1.底盘平整度', '≤0.5mm', '2.支架垂直度', '≤1.0mm'], 'Lift力 底盘平整度 [0~0.5] | Lift力 支架垂直度 [0~1]', '「平整度」是名稱，不是要求');
+  is(['①四方盖与后壳', 'GAP:0.3±0.3mm', '②顶盖与套筒GAP:0.0~0.8mm'], 'Lift力 ①四方盖与后壳 GAP [0~0.6] | Lift力 ②顶盖与套筒GAP [0~0.8]', '下一個編號不會帶到上一個的名稱');
+  is(['1.甲盖与乙壳GAP:0.0~0.6mm', 'Step:-0.5~0.5mm', '2.丙盖与丁壳GAP:0.2~0.8mm；Step:-0.3~0.3mm'], 'Lift力 甲盖与乙壳GAP [0~0.6] | Lift力 甲盖与乙壳 Step [-0.5~0.5] | Lift力 丙盖与丁壳GAP [0.2~0.8] | Lift力 丙盖与丁壳 Step [-0.3~0.3]', '名稱和 GAP 寫在同一行，Step 也是同一處');
+  is(['0.3 ~ 0.5mm以内'], 'Lift力 [0.3~0.5] | Lift力:以内 []', '「以内」不蓋掉已經寫好的範圍'); is(['间隙：0.3 ± 0.1mm以内'], 'Lift力 间隙 [0.2~0.4] | Lift力:以内 []', '「以内」不蓋掉公差'); is(['距边缘5mm以内不可有毛刺'], 'Lift力:距边缘5mm以内不可有毛刺 []', '「以内」說的是位置'); is(['推力:1.0~2.8kgf,上下30mm以内不测'], 'Lift力 推力 [1~2.8] | Lift力:上下30mm以内不测 []', '「以内」說的是不測的範圍');
+  is(['塑胶件 L：±1.0 A±0.5；光泽度：3°~8°'], '颜色/色差 塑胶件 L [-1~1] | 颜色/色差 塑胶件 A [-0.5~0.5] | 颜色/色差 光泽度 [3~8]', '「色」寫在項目名稱裡', { item: '颜色/色差' });
+  is(['1.色差值 L：±1.0 A±0.5(色差值仅供参考)', '2.光泽度：3°~8°(光泽度仅供参考)'], 'Lift力 色差值 L (色差值仅供参考) [-1~1] | Lift力 色差值 A (色差值仅供参考) [-0.5~0.5] | Lift力 光泽度 (光泽度仅供参考) [3~8]', '兩句「仅供参考」各跟各的'); is(['色差值 L：±1.0；', '(色差值仅供参考)'], 'Lift力 色差值 L (色差值仅供参考) [-1~1]', '單獨一行的「仅供参考」不變成空的項目');
+  is(['(前倾)-5.0±1.0°；后仰15.0±1.0°'], 'Lift力 前倾 [-6~-4] | Lift力 后仰 [14~16]', '一行開頭的名稱不套到另一個名稱上'); is(['推力:1.0~2.8kgf（距顶部', '以下的', '30mm不测）'], 'Lift力 推力 (距顶部以下的 30mm不测) [1~2.8]', '括號隔兩行才關');
+  // a bracket before its value is a name, not the remark of the value above it
+  is(['（前倾）-5.0±1.0°', '（后仰）15.0±1.0°'], 'Lift力 前倾 [-6~-4] | Lift力 后仰 [14~16]', '括號寫在數值前面，是下一個的名稱'); is(['(静态)1.0~2.8kgf，(动态)0.5~2.0kgf'], 'Lift力 静态 [1~2.8] | Lift力 动态 [0.5~2]', '同一行、逗號隔開也一樣');
+  is(['(单机)', '前倾:-4°~0°', '(整机)', '前倾:-5°~0°'], 'Lift力 (单机) 前倾 [-4~0] | Lift力 (整机) 前倾 [-5~0]', '名稱單獨一行、寫在括號裡');
+  // a line that names its own place does not take the place above it
+  is(['甲盖与乙壳', 'GAP:0.0~0.6mm', '丙盖与丁壳GAP:0.1~0.8mm；Step:0.0~0.3mm'], 'Lift力 甲盖与乙壳 GAP [0~0.6] | Lift力 丙盖与丁壳GAP [0.1~0.8] | Lift力 丙盖与丁壳 Step [0~0.3]', '自己寫了位置，就不套上一個');
+  is(['Tilt推力:', '1.前:1.0~2.8kgf', '2.后:1.0~2.6kgf', 'Pivot推力:0.8~2.0kgf'], 'Lift力 Tilt推力 前 [1~2.8] | Lift力 Tilt推力 后 [1~2.6] | Lift力 Pivot推力 [0.8~2]', '沒編號的下一個不屬於上面那一組');
+  is(['1.整机', '(1)前倾:-4°~0°', '(2)后仰:23°~27°', '2.左右高低差:≤4mm'], 'Lift力 整机 前倾 [-4~0] | Lift力 整机 后仰 [23~27] | Lift力 左右高低差 [0~4]', '兩層編號'); is(['1.无孔侧', 'GAP:0.0~0.5mm', '2.有孔侧', 'GAP:0.0~0.6mm'], 'Lift力 无孔侧 GAP [0~0.5] | Lift力 有孔侧 GAP [0~0.6]', '「无孔侧」是名稱，不是要求');
+  is(['整机前倾角度：-1°~-5°;整机后仰角度：', '19°~23°'], 'Lift力 整机前倾角度 [-5~-1] | Lift力 整机后仰角度 [19~23]', '名稱在行尾、數值在下一行'); is(['整机顺旋角度90°~94°；逆旋角度-4°~0°'], 'Lift力 整机顺旋角度 [90~94] | Lift力 整机 逆旋角度 [-4~0]', '同一句的第二個也是整機');
+  is(['前倾/后仰:-5°±1°/15°±1°'], 'Lift力 前倾 [-6~-4] | Lift力 后仰 [14~16]', '斜線兩邊各有各的數值'); is(['下压/上升力:2.0±0.5kgf/2.2±0.4kgf'], 'Lift力 下压 [1.5~2.5] | Lift力 上升力 [1.8~2.6]', '斜線前後名稱不切壞');
+  is(['2-50.5±0.1mm'], 'Lift力 (2處) [50.4~50.6]', '「2-」是兩處，不是下限'); is(['0.2≤GAP≤0.5mm'], 'Lift力 GAP [0.2~0.5]', '名稱夾在上下限中間'); is(['GAP:0.0~0.5mm', 'Step:0.3mm'], 'Lift力 GAP [0~0.5] | Lift力:Step:0.3mm []', '沒寫公差的那一項也要留下來'); is(['塑胶件高度尺寸需＜0.3mm'], 'Lift力 塑胶件高度尺寸 [0~0.3]', '名稱不留「需」');
+  ok(read(['3.0~5.0kgf.cm']).items[0].unit === 'kgf.cm' && read(['平面度0.5/100mm以内']).items.every((i) => i.kind === 'qual' && i.flags.includes('split-guess')), '扭力的單位、每 100mm 的平面度');
+  const beside = (s) => read(['后仰:15.0±1.0°'], { more: (g) => g.texts.push(text(s, 300, 300)) }).items.filter((i) => i.name === s).map((i) => i.flags.includes('fig-differs')).join(); ok(beside('后仰规格：14.0°±1.0°') === 'true' && beside('后仰规格：15.0°±1.0°') === '' && beside('后仰规格：14.0°~16.0°') === '', '圖上和表格的數值不同要標示，相同就不重複列 ' + [beside('后仰规格：14.0°±1.0°'), beside('后仰规格：15.0°±1.0°')]);
+  { const both = (rows, notes) => read(rows, { more: (g) => notes.forEach((s, k) => g.texts.push(text(s, 300, 215 + 35 * k))) }).items.filter((i) => i.group === '圖面註記' && i.flags.includes('fig-differs')).map((i) => i.name).join();
+    ok(both(['推力:1.1~2.7kgf'], ['行程规格：1.1~2.7mm']) === '行程规格：1.1~2.7mm', '數字一樣、單位不同，不是同一項');
+    ok(both(['前后推力:1.1~2.7kgf'], ['前后推规格：1.1~2.7kgf', '上下推规格：1.1~2.7kgf']) === '上下推规格：1.1~2.7kgf', '圖上兩項同數值、表格只有一列，第二項要留下來');
+    ok(both(['前后推力:1.1~2.7kgf', '上下推力:1.1~2.7kgf'], ['前后推规格：1.1~2.7kgf', '上下推规格：1.1~2.7kgf', '前后推规格：1.1~2.7kgf']) === '', '表格有兩列就都不重複列，兩張圖寫同一句也只算一次');
+    ok(both(['前倾角度:-4°~4°'], ['后仰规格：-4°~4°']) === '后仰规格：-4°~4°', '方向不同，不是同一項'); }
+  // no wording may keep the program from coming to an end (one did: the search was moved back while it ran)
+  { const bits = ['(前倾)', '(后仰)', '-5±1°', '21°~25°', '，', ',', '；', '/', '±', '~', '2-', '≤0.5mm', '<', 'GAP', 'Step:', '支架与底盘', '整机', '1.', '①', '◇', '1.0~2.8kgf', '以内', '不可有异音', ' ', '（', '）', 'L:±1.0', '0. 7', 'kgf.cm'], t0 = Date.now(); let seed = 7, n = 0; const rnd = (k) => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor(seed / 2147483648 * k); };
+    for (; n < 4000 && Date.now() - t0 < 20000; n++) { const one = () => Array.from({ length: 1 + rnd(9) }, () => bits[rnd(bits.length)]).join(''); SIPJS.parseSpec(one(), true, '颜色'); SIPJS.parseSpec(one()); if (n % 10 === 0) read([one(), one(), one()]); } ok(n === 4000, '亂寫的句子也要讀得完 ' + n); }
+  // what was not surely understood is marked, never silent
+  const doubt = (l, o) => read(l, o).items.filter((i) => i.flags.includes('split-guess')).length;
+  ok(doubt(['◇下压力:2.0±0.5kgf', '底部位置', '◇上升力:2.2±0.5kgf']) === 2 && doubt(['总长L±0.5mm']) === 1 && doubt(['7~1.3kgf']) === 1 && doubt(['左侧前推力:1.0~2.8kgf', '后推力:0.8~2.0kgf']) === 1 && doubt(['支架与底盘', '前推:1.0~2.0kgf', '顶盖与套筒后推:0.8~2.0kgf']) === 1 && !doubt(['◇下压力:2.0±0.5kgf(底部10~20mm不测)', '◇上升力:2.2±0.5kgf', '旋转3~5次不可有异音']), '沒把握的要標示，有把握的不標');
+  const dup = read(['GAP:0.0~0.6mm', '外圈处理后再测一次尺寸是否相同', 'GAP:0.2~0.8mm']).items.filter((i) => i.kind === 'quant'); ok(dup.length === 2 && dup.every((i) => i.flags.includes('same-name')), '同名、數值不同：標示名稱重複 ' + JSON.stringify(dup.map((i) => i.name + i.flags)));
+  const near2 = read(['2.0±0.5kgf'], { more: (g, cell) => { g.hl = g.hl.filter((l) => !(l[0] === 320 && l[1] === 760)); [600, 660, 760, 830, 1030].forEach((x, k, a) => { if (k < 4 && k !== 2) cell(x, a[k + 1], 320, 440, ['功能', '晃动', '', '1.0±0.5mm'][k]); }); g.v.push([760, 320, 440], [830, 320, 440]); g.hl.push([440, 760, 830]); g.texts = g.texts.filter((t) => t.s !== '推拉力计'); g.texts.push(text('推拉力计', 795, 313), text('卡尺', 795, 327)); } }).items.map((i) => i.method).join(); ok(near2 === '推拉力计 卡尺,推拉力计 卡尺', '量具疊成一塊，兩種都帶 ' + near2);
+  const half = SIPJS.parse([page()].map((g) => { g.texts.forEach((t) => { if (t.s === '成品图面') t.s = '半成品图面'; }); return g; }), 'x.pdf'); ok(half.kind === 'SFG', '半成品图面是半成品 ' + half.kind);
+  ok(SIPJS.parse([page({ more: (g, cell, t) => t('必须参照附图', 300, 300) })], 'x.pdf').items.some((i) => i.name === '必须参照附图'), '圖旁的「必须参照附图」是要求，不是標題');
+  const two = read(['2.0±0.5kgf'], { two: true }).items[0]; ok(two.cls === '' && two.flags.includes('cls-two'), '同時打了 CR 和 MAJ：不替人選 ' + JSON.stringify(two));
+  // words of the footer inside a requirement do not end the table; two of them side by side do
+  const low = read(['颜色需符合客户', '制定标准'], { more: (g, cell, t) => { [600, 660, 760, 830, 1030].forEach((x, k, a) => k < 4 && cell(x, a[k + 1], 320, 360, ['功能', '生效日期', '目视', '不可漏印'][k])); [['文件编号', 'XX-1', 600, 760], ['版本', 'A1.0', 760, 900], ['修改内容', '不可当成项目', 900, 1185]].forEach((f) => { cell(f[2], f[3], 700, 720, f[0]); cell(f[2], f[3], 720, 740, f[1]); }); } });
+  ok(low.items.map((i) => i.spec).join() === '颜色需符合客户制定标准,不可漏印', '內文出現「制定标准」「生效日期」，下面的列照樣讀；頁尾不當成項目 ' + low.items.map((i) => i.spec).join());
+  // two pictures under one name, and a table that begins at the left edge
+  const pics = page({ more: (g, cell) => { cell(660, 760, 700, 740, '目视/菲林卡'); cell(760, 1030, 700, 740, ''); cell(600, 660, 700, 740, '外观'); g.im.push({ l: 764, r: 1026, t: 702, b: 738 }); } }), dp = SIPJS.parse([pics], 'x.pdf').items.filter((i) => i.own);
+  ok(dp.length === 2 && dp[0].own !== dp[1].own, '同名的兩個圖片格各是一項 ' + JSON.stringify(dp.map((i) => i.own)));
+  const left = page(); left.texts = left.texts.filter((t) => t.cx > 590 || t.cy < 170); const move = (x) => (x >= 599 ? x - 580 : x); left.texts.forEach((t) => { if (t.cy > 170) { t.x = move(t.x); t.cx = move(t.cx); } }); left.v.forEach((l) => { if (l[1] >= 170) l[0] = move(l[0]); }); left.hl.forEach((l) => { if (l[0] >= 170) { l[1] = move(l[1]); l[2] = move(l[2]); } }); left.im.forEach((m) => { m.l -= 580; m.r -= 580; });
+  const dl = SIPJS.parse([left], 'x.pdf'); ok(dl.items.some((i) => i.own) && dl.figs.some((f) => f.own), '表格靠左邊時，圖片格的附圖還在 ' + JSON.stringify(dl.figs));
+  // a caption over a drawing is no header, a label in a picture is no part number
+  const cap = SIPJS.parse([page({ more: (g, cell, t) => { t('料号', 200, 230); t('88.PIC01.0001', 300, 230); t('四角螺丝不可浮头', 300, 300); } })], 'x.pdf'); ok(cap.products.length === 1 && cap.products[0].nos.join() === '99.T0001.0001' && cap.items.some((i) => i.name === '四角螺丝不可浮头'), '圖裡的「料号」不是這份的料號，圖旁的要求照帶 ' + JSON.stringify(cap.products));
+  ok(!SIPJS.parse([page({ more: (g, cell, t) => t('出货图', 300, 300) })], 'x.pdf').items.some((i) => /出货图/.test(i.name)), '圖的標題不是檢驗項目');
+  // one tool cell over two rows, each word level with its own row
+  const tools = (o) => read(['2.0±0.5kgf'], Object.assign({ more: (g, cell) => { g.hl = g.hl.filter((l) => !(l[0] === 320 && l[1] === 760)); [600, 660, 760, 830, 1030].forEach((x, k, a) => { if (k < 4 && k !== 2) cell(x, a[k + 1], 320, 440, ['功能', '晃动', '', '1.0±0.5mm'][k]); }); g.v.push([760, 320, 440], [830, 320, 440]); g.hl.push([440, 760, 830]); const at = o.at; g.texts = g.texts.filter((t) => t.s !== '推拉力计'); g.texts.push(text('推拉力计', 795, at[0]), text('卡尺', 795, at[1])); } })).items.map((i) => i.method).join();
+  ok(tools({ at: [260, 380] }) === '推拉力计,卡尺' && tools({ at: [312, 328] }) === '推拉力计 卡尺,推拉力计 卡尺', '量具合併格：和各列對齊就各用各的，疊在中間就兩個都帶 ' + tools({ at: [260, 380] }) + ' / ' + tools({ at: [312, 328] }));
+  // the order of the columns is not fixed: the headings say which is which
+  const turned = page(); turned.texts.forEach((t) => { if (t.cx > 760 && t.cx < 1030 && t.cy > 170 && t.cy < 200) t.s = t.s === '检查工具' ? '检验内容' : '检查工具'; }); ok(SIPJS.parse([turned], 'x.pdf').items.some((i) => /推拉力计/.test(i.spec)), '欄位照表頭找，不照固定順序');
+  // two levels of sampling: a report has room for one, so none is chosen and the sentence is shown
+  const plan = (s) => page({ list: false, n: '第2页共2页', more: null }), withPlan = (l) => { const g = plan(); g.hl.push([700, 20, 1185], [800, 20, 1185]); g.v.push([20, 700, 800], [1185, 700, 800]); l.forEach((s, i) => g.texts.push(text(s, 600, 720 + i * 16))); return SIPJS.parse([page(), g], 'x.pdf'); };
+  const s2 = withPlan(['依ANSI/ASQCZ1.4-2003抽样计划表进行抽样检验:', '(1).功能与尺寸依照S-3,AQL=0.4', '(2).外觀依照G-Ⅱ,AQL=1.0']), s1 = withPlan(['依ANSI/ASQCZ1.4-2003抽样检验,S-4,AQL：MAJ=0.4 MIN=1.0']), w2 = s2.warnings.find((w) => w.k === 'sampTwo');
+  ok(s2.sampling && !s2.sampling.level && w2 && /S-3/.test(w2.s) && /G-II/.test(w2.s), '兩種抽樣水準：不替廠區選，寫出原文 ' + JSON.stringify([s2.sampling, w2])); ok(s1.sampling.level === 'S-4' && s1.sampling.MA === 0.4 && s1.sampling.MI === 1 && !s1.warnings.some((w) => w.k === 'sampTwo'), '一種就帶入 ' + JSON.stringify(s1.sampling));
+  const mix = withPlan(['依GB/T2828.1 II抽样', '功能与尺寸依照S-3']), only2 = withPlan(['按ANSI/ASQCZ1.4-2003，(正常II单次抽样，AQL：CR＝0、MAJ＝0.4、MIN＝1.0）']); ok(!mix.sampling.level && mix.warnings.some((w) => w.k === 'sampTwo') && only2.sampling.level === 'II', '沒寫 G 的一般水準也算一種 ' + JSON.stringify([mix.sampling, only2.sampling]));
+  ok(withPlan(['按ANSI/ASQCZ1.4-2003，(正常单次抽样，AQL：CR＝0、MAJ＝0.4、MIN＝1.0）产品需符合QTGI-GS01规定']).sampling.level === '', '文件編號裡的 GI 不是抽樣水準');
+  // several SIPs in one file, an empty sheet between them
+  const blank = { w: 1200, h: 850, rotation: 0, texts: [], v: [], hl: [], d: [], im: [] }, parts = SIPJS.split([page(), page({ n: '第2页共2页' }), blank, page({ title: '出货检验规范', no: 'QT-SIP-OQC-0002', rec: ['出货记录', ''] })]);
+  ok(parts.map((x) => x.no + ':' + x.pages.length).join() === 'QT-SIP-PQC-0001:3,QT-SIP-OQC-0002:1' && SIPJS.parse(parts[1].pages, 'x').processes.join() === 'OQC', '一個檔案裡有兩份 SIP，照文件編號分開 ' + parts.map((x) => x.no + ':' + x.pages.length).join());
+  ['共2页第1页', '1/2', '1 OF 2', '01', '1-1'].forEach((n) => ok(SIPJS.split([page(), page({ no: 'QT-SIP-OQC-0002', n })]).length === 2, '頁碼寫「' + n + '」也是新的一份'));
+  ok(SIPJS.split([page(), page({ no: 'QT-FORM-9', list: false, n: '第1页共1页' })]).length === 1, '沒有檢驗表的附件跟著前一份');
+  const odd = SIPJS.parse([page(), page({ no: 'QT-SIP-PQC-0009', n: '第2页共2页' })], 'x.pdf').warnings.filter((w) => w.k === 'docDiffers'); ok(odd.length === 1 && odd[0].page === '2', '各頁文件編號不同要提示 ' + JSON.stringify(odd));
+  const twice = (a, b) => SIPJS.parse([page(Object.assign({ n: '第1页共1页' }, a)), page(Object.assign({ n: '第1页共1页' }, b))], 'x.pdf').warnings.filter((w) => w.k === 'firstAgain').map((w) => w.page).join(); ok(twice({}, { no: '' }) === '2' && twice({}, {}) === '2' && !SIPJS.parse([page(), page({ n: '第2页共2页' })], 'x.pdf').warnings.some((w) => w.k === 'firstAgain'), '又從第 1 頁算起、沒有自己的編號：併在一起，但要提示');
+  const sc = SIPJS.parse([page(), page({ no: 'QT-SIP-PQC-0002', n: '第2页共2页' })].map((g) => Object.assign(g, { scan: true })), 'x.pdf').warnings.map((w) => w.k); ok(sc.includes('docDiffers'), '掃描檔不拆，但編號不同一樣要提示 ' + sc);
+  ok(SIPJS.split([page(), page({ no: '' })]).length === 1 && SIPJS.split([paper(), paper()]).length === 1, '讀不到文件編號的頁跟著前一頁，不另外分開');
 })();
 
 console.log('• 掃描檔：格線、歪斜、文字整理、表頭');
@@ -263,6 +409,37 @@ const RES = process.env.RESOURCE || ''; let found = null;
 (function walk(p) { if (found || !fs.existsSync(p)) return; for (const f of fs.readdirSync(p, { withFileTypes: true })) { if (f.isDirectory()) walk(path.join(p, f.name)); else if (/SIP\.pdf$/i.test(f.name)) found = path.join(p, f.name); } })(RES);
 const SIP = process.env.SIP || found, SIDE = process.env.SIP_SIDEWAYS || '';   // SIP_SIDEWAYS: a SIP printed sideways, with its GAP & STEP list drawn as a picture
 (async () => {
+  console.log('• 看不見的控制字元（「整機」中間的 U+007F）');
+  {
+    const DEL = '\u007f', TPL = require(path.join(ROOT, 'lib/templates.js')), DIFF = require(path.join(ROOT, 'lib/stddiff.js')), RPT = require(path.join(ROOT, 'lib/report.js')), J = JSON.stringify;
+    // the made-up page as pdf.js hands it over: the texts go through readPage, where a PDF comes in; its lines are taken from the page
+    const g = paper((g) => {
+      const n = g.texts.find((t) => t.s === '異音'), v = g.texts.find((t) => t.s === '無'), bit = (s, x) => Object.assign({}, n, { s, x, w: s.length * 6, cx: x + s.length * 3 });
+      g.texts.splice(g.texts.indexOf(n), 1, bit('整', 555), bit(DEL + '機', 566), bit(DEL, 545), bit('\u0001\u009f', 590)); v.s = '上推：1.2~2.8kgf'; v.x = 640;
+      g.texts.push(bit('甲\t乙', 20));
+    });
+    const pdf = { rotate: 0, getViewport: () => ({ width: g.w, height: g.h, transform: [2, 0, 0, -2, 0, g.h] }), getOperatorList: () => Promise.resolve({ fnArray: [], argsArray: [] }),
+      getTextContent: () => Promise.resolve({ items: g.texts.map((t) => ({ str: t.s, width: t.w / 2, transform: [t.size / 2, 0, 0, t.size / 2, t.x / 2, (g.h - t.y) / 2] })).concat({ type: 'beginMarkedContent' }) }) };
+    const pg = await SIPJS.readPage({ OPS: {} }, pdf), all = pg.texts.map((t) => t.s);
+    ok(!/[\u0000-\u0008\u007f-\u009f]/.test(all.join('')) && all.includes('機') && all.length === g.texts.length - 2, '讀 PDF 時就去掉；整段都是這種字元的不留 ' + J(all.filter((s) => /機/.test(s))));
+    ok(all.includes('甲\t乙'), 'tab 留著');
+    const m = pg.texts.find((t) => t.s === '機'), w = g.texts.find((t) => t.s === DEL + '機'); ok(Math.abs(m.x - w.x) < 0.01 && Math.abs(m.cx - w.cx) < 0.01, '文字的位置不變，不會換格子');
+    const it = SIPJS.parse([Object.assign(pg, { v: g.v, hl: g.hl, d: g.d })], 'x.pdf').items.find((i) => i.lsl === 1.2); ok(it && it.name === '整機 上推', '匯入後的項目名稱 ' + J(it && it.name));
+
+    // what was saved before still holds it: the same item, not one taken out and another one added
+    const item = (name, o) => Object.assign({ seq: 1, group: '功能', name, kind: 'quant', cls: 'MA', lsl: 1.2, usl: 2.8, nominal: null, unit: 'kgf', method: '推拉力計', decimals: 2, flags: [] }, o);
+    const names = ['整機 TILT 上推', '整機 TILT 下推', '整機 角度 前傾'], old = names.map((n) => item(n.replace('整機', '整' + DEL + '機'))), now = names.map((n) => item(n)), said = (a, b) => { const c = DIFF.diff({ items: a }, { items: b }, (i) => TPL.placeOf('FQC', i)); return c.items.map((x) => x.k + ':' + x.name).concat(c.order ? 'order' : []).join(); };
+    ok(said(old, now) === '' && said(now, old) === '', '舊版帶隱藏字元、新版沒有：沒有差異 ' + said(old, now));
+    ok(said(old, [now[0], item(names[1], { usl: 3 }), now[2], item('整機 LIFT 行程')]) === 'usl:整機 TILT 下推,added:整機 LIFT 行程', '真的改了的照樣列出 ' + said(old, [now[0], item(names[1], { usl: 3 }), now[2], item('整機 LIFT 行程')]));
+    ok(!DIFF.diff({ part_name: '整' + DEL + '機', items: [] }, { part_name: '整機', items: [] }).head.length, '標準的品名也一樣');
+    // the same field of the form, on every report; also for a report from before the place was stored, which goes by the name
+    const qual = (name) => ({ kind: 'qual', group: '外觀', name }), pairs = [[old[0], now[0]], [old[2], now[2]], [qual('毛' + DEL + '邊'), qual('毛邊')], [qual('1.包' + DEL + '裝'), qual('1.包裝')]];
+    for (const p of TPL.PROCESSES) for (const [a, b] of pairs) ok(TPL.placeOf(p, a) === TPL.placeOf(p, b) && TPL.placed(p, a) === TPL.placed(p, b), p + ' 有沒有隱藏字元都排在同一格 ' + J([b.name, TPL.placeOf(p, a), TPL.placeOf(p, b)]));
+    ok(TPL.placeOf('IQC', pairs[2][0]) === 'check.c1' && TPL.plainName(pairs[3][0]) === '包裝', '帶隱藏字元的名稱認得出是哪個檢查項');
+    // a report that was sent is never touched: its fingerprint is made of what it holds
+    const r = RPT.newReport('FQC', { part: 'x', source: 'y', items: [Object.assign({ row: 1 }, old[0])] }), back = RPT.unpack(JSON.parse(J(RPT.pack(r))));
+    ok(back.items[0].name === old[0].name && RPT.canonical(back) === RPT.canonical(r) && RPT.canonical(r).includes('整' + DEL + '機'), '報告裡存的名稱原樣留著，指紋不變');
+  }
   const { chromium } = require('playwright'), TY = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript', '.mjs': 'application/javascript', '.json': 'application/json', '.wasm': 'application/wasm' };
   const b = await chromium.launch(process.env.BROWSER ? { channel: process.env.BROWSER } : {}), c = await b.newContext({ viewport: { width: 1500, height: 950 } }), B = 'http://localhost:9/';
   await c.route(B + '**', (r) => { const p = path.join(ROOT, decodeURIComponent(new URL(r.request().url()).pathname)); return fs.existsSync(p) ? r.fulfill({ path: p, contentType: TY[path.extname(p)] || 'application/octet-stream' }) : r.fulfill({ status: 404, body: '' }); });
@@ -632,6 +809,49 @@ const SIP = process.env.SIP || found, SIDE = process.env.SIP_SIDEWAYS || '';   /
       m = await mixed([2, 3], () => { window.tries = 0; QcOcr.box = () => (window.tries++ ? Promise.resolve({ s: '測試文字', score: 0.99 }) : Promise.reject(new Error('lost once'))); });
       ok(m.drawn === '2' && m.tries === 2, '一頁失敗，後面的頁照讀，只提示失敗的那一頁 ' + JSON.stringify(m));
       m = await mixed([]); ok(m.state === 'ok' && !m.drawn && !m.sayDrawn, '沒有畫成圖的字，就不提示 ' + JSON.stringify(m));
+      // two SIPs in one file: a line for each, checked and saved by itself, with the pictures of its own pages
+      const pair = [sheetC(), sheetC({ n: '第2页共2页' }), sheetC({ title: '出货检验规范', no: 'QT-SIP-OQC-0002', n: '第1页共1页', rec: ['出货记录', ''] })];
+      await read(); await q.evaluate((l) => { window.drawn = []; QcSip.readPage = (P, pg) => { const pr = Object.getPrototypeOf(pg); if (!pr.was) { pr.was = pr.render; pr.render = function (o) { window.drawn.push(this.pageNumber); return pr.was.call(this, o); }; } return Promise.resolve(JSON.parse(JSON.stringify(l[pg.pageNumber - 1]))); }; QcScan.untexted = () => []; }, pair);
+      stop = () => null; await q.setInputFiles('#impPick', [three]); await rest(); await q.waitForFunction(() => QcStdImport.state().docs.every((d) => d.state === 'ok'));
+      const pr = await q.evaluate(() => { const D = QcStdImport.state().docs; return { list: [...document.querySelectorAll('#impFiles tr')].slice(1).map((x) => x.cells[0].innerText), n: D.map((d) => d.doc.docNo + ':' + d.doc.items.length + ':' + d.doc.processes.join('+')), figs: D.map((d) => d.doc.items.every((i) => i.fig && i.fig.h)), own: D.map((d) => new Set(d.doc.items.filter((i) => i.pi === 0).map((i) => i.fig.h)).size), drawn: window.drawn.join(), kind: D.map((d) => d.groups[0].kind).join(), rows: D.map((d) => QcStdImport.rowsOf(d).map((r) => r.process + r.doc_no.slice(-1)).join('+')), hints: [...document.querySelectorAll('#impHints .notice')].map((x) => x.innerText.replace(/\s*×\s*$/, '').trim()) }; });
+      ok(pr.list.join('|') === 'demo-text.pdf · QT-SIP-PQC-0001|demo-text.pdf · QT-SIP-OQC-0002' && /^QT-SIP-PQC-0001:\d+:FAI\+IPQC$/.test(pr.n[0]) && /^QT-SIP-OQC-0002:\d+:OQC$/.test(pr.n[1]), '一個檔案兩份 SIP：清單各一列 ' + JSON.stringify([pr.list, pr.n]));
+      ok(pr.figs.every(Boolean) && pr.own.join() === '2,2' && /^1,2,1,.*3,3,3$/.test(pr.drawn) && !/3.*[12]/.test(pr.drawn) && pr.kind === 'FG,FG', '附圖取自自己的頁，圖片格另有一張 ' + JSON.stringify([pr.figs, pr.own, pr.drawn, pr.kind]));
+      ok(pr.rows.join('|') === 'FAI1+IPQC1|OQC2', '只勾打 ▲ 的報告：同料號的兩份不會互相蓋掉 ' + pr.rows.join('|')); ok(pr.hints.some((x) => /只勾了 SIP 上打 ▲ 的報告/.test(x) && !/undefined|FAI/.test(x)) && pr.hints.some((x) => /零件比讀到的料號多/.test(x)), '提示寫得出報告名稱 ' + JSON.stringify(pr.hints));
+      const said = new Set(); for (const l of ['cn', 'vi', 'th', 'tw']) { await q.evaluate((x) => QcStdPage.setLang(x), l); await q.waitForTimeout(40); const x = await q.evaluate(() => ['partsFewer', 'markedReports'].map((k) => document.querySelector('#impHints [data-k="' + k + '"] span').innerText.split(/[：:]/)[0])); ok(x.length === 2 && !/impW_/.test(x.join()), l + ' 提示都有翻譯'); x.forEach((s) => said.add(s)); }
+      ok(said.size === 8, '四種語言的提示各不相同 ' + JSON.stringify([...said]));
+      // the missing part numbers are typed in: the hint goes. Saved, one of the two deleted, the same file picked again: that one comes back
+      const rest2 = await q.evaluate(async () => {
+        const S = QcStdImport.state(), D = S.docs; D[0].groups[0].nos += ', 99.T0001.0002, 99.T0001.0003'; QcStdPage.setLang('cn'); QcStdPage.setLang('tw'); await new Promise((r) => setTimeout(r, 60)); const hint = !!document.querySelector('#impHints [data-k="partsFewer"]');
+        D.forEach((d) => d.doc.items.forEach((i) => { i.cls = i.cls || 'MA'; })); QcStdPage.setLang('cn'); QcStdPage.setLang('tw'); return { hint, open: D.map((d) => QcStdImport.problems(d).length).join() };
+      });
+      ok(!rest2.hint && rest2.open === '0,0', '料號補齊，提示就消失 ' + JSON.stringify(rest2));
+      await q.click('#impSave'); await q.waitForFunction(() => QcStdImport.state().docs.every((d) => d.state === 'saved'));
+      const own = await q.evaluate(() => QcStdImport.state().docs.map((d) => d.saved.length + ':' + d.saved.map((s) => s.split('#')[1]).filter((v, i, a) => a.indexOf(v) === i).join('/'))); ok(own.join() === '6:1,1:1', '兩份各記各的版本 ' + own.join());
+      const back = await q.evaluate(() => { const D = QcStdImport.state().docs, s = D[0].saved[0].split(' '), ver = +s.pop().slice(1), process = s.pop(), partno = s.pop(); D[1].state = 'ok'; QcStdImport.forget({ partno, process, ver }); return QcStdImport.state().docs.map((d) => d.part).join(); });
+      ok(back === 'QT-SIP-OQC-0002', '刪掉第一份的版本，只移除那一列 ' + back); await q.setInputFiles('#impPick', []); await q.setInputFiles('#impPick', [three]); await rest(); await q.waitForFunction(() => QcStdImport.state().docs.every((d) => d.state === 'ok'));
+      const again2 = await q.evaluate(() => QcStdImport.state().docs.map((d) => d.part + ':' + d.doc.docNo).join()); ok(again2 === 'QT-SIP-OQC-0002:QT-SIP-OQC-0002,QT-SIP-PQC-0001:QT-SIP-PQC-0001', '再選同一個檔案，缺的那一份讀回來 ' + again2);
+      // the layout of Suzhou, two SIPs in one file for different parts, and a drawing of the second part: the SIPs come first
+      const sz = (no, part, title, n) => paper((g) => { g.rotation = 0; g.texts = g.texts.filter((t) => !/檢驗規範|检验规范/.test(t.s)); g.texts.push({ s: title, x: 100, y: 20, w: 120, size: 20, rot: false, dir: 0, cx: 160, cy: 16 }); [['文件編號', no, 0], ['頁碼', n, 240], ['料號', part, 480]].forEach(([k, v, x]) => { [[k, x], [v, x + 80]].forEach(([s, l], i) => { g.texts.push({ s, x: l + 4, y: 50, w: 60, size: 10, rot: false, dir: 0, cx: l + 34, cy: 46 }); g.v.push([l, 36, 60], [l + (i ? 160 : 80), 36, 60]); }); g.hl.push([36, x, x + 240], [60, x, x + 240]); }); });
+      await read(); await q.evaluate((l) => { QcSip.readPage = (P, pg) => Promise.resolve(JSON.parse(JSON.stringify(l[pg.pageNumber - 1]))); QcScan.untexted = () => []; }, [sz('QA-1', '99.T0001.0001', '製程檢驗規範', '1/2'), sz('QA-1', '99.T0001.0001', '製程檢驗規範', '2/2'), sz('QA-2', '99.T0002.0002', '出貨檢驗規範', '1/1')]);
+      await q.setInputFiles('#impPick', [three]); await rest(); await q.waitForFunction(() => QcStdImport.state().docs.every((d) => d.state === 'ok'));
+      const old2 = await q.evaluate(() => QcStdImport.state().docs.map((d) => d.doc.docNo + ':' + (d.doc.warnings.find((w) => w.k === 'someReports') || { procs: [] }).procs.join('+')).join()); ok(old2 === 'QA-1:IPQC,QA-2:OQC', '蘇州版面一個檔案兩份，也提示各是寫給哪些報告 ' + old2);
+      const hints = () => q.evaluate(async () => { QcStdPage.setLang('cn'); QcStdPage.setLang('tw'); await new Promise((r) => setTimeout(r, 60)); return [...document.querySelectorAll('#impHints [data-k]')].map((x) => x.dataset.k).filter((k) => /Reports/.test(k)).join(); });
+      const tick = (n, off) => q.evaluate(([k, l]) => { QcStdImport.state().docs[k].doc.items.forEach((i) => { i.skip = { IQC: true }; l.forEach((p) => { i.skip[p] = true; }); }); }, [n, off]);
+      const h1 = await hints(); await tick(0, ['FAI', 'FQC', 'OQC']); const h2 = await hints(); ok(h1 === 'someReports' && h2 === '', '只勾它寫的報告之後，提示就消失 ' + h1 + '→' + h2);
+      // both titles name no report and the part is the same: saved one after the other, the second would replace the first in every report
+      await read(); await q.evaluate((l) => { QcSip.readPage = (P, pg) => Promise.resolve(JSON.parse(JSON.stringify(l[pg.pageNumber - 1]))); QcScan.untexted = () => []; }, [sz('QA-1', '99.T0001.0001', '檢驗規範', '1/1'), sz('QA-2', '99.T0001.0001', '檢驗規範', '1/2'), sz('QA-2', '99.T0001.0001', '檢驗規範', '2/2')]);
+      await q.setInputFiles('#impPick', [three]); await rest(); await q.waitForFunction(() => QcStdImport.state().docs.length === 2 && QcStdImport.state().docs.every((d) => d.state === 'ok'));
+      const h3 = await hints(); await tick(0, ['FQC', 'OQC']); const h4 = await hints(); await tick(1, ['FAI', 'IPQC']); const h5 = await hints(); ok(h3 === 'sameReports' && h4 === 'sameReports' && h5 === '', '同料號、同報告的兩份要提示，分開勾就消失 ' + [h3, h4, h5].join('→'));
+      // two classes marked on the paper are not filled in with the rest. The same number typed into both: each line still knows its own versions
+      const cls2 = await q.evaluate(async () => {
+        const D = QcStdImport.state().docs; [0, 1].forEach((k) => D[k].doc.items.forEach((i) => { i.skip = { IQC: true }; i.cls = ''; })); D[0].doc.items[0].flags.push('cls-two'); QcStdPage.setLang('cn'); QcStdPage.setLang('tw'); await new Promise((r) => setTimeout(r, 60));
+        document.querySelector('#impDoc [data-cls="MA"]').click(); await new Promise((r) => setTimeout(r, 60)); const left = D[0].doc.items.filter((i) => !i.cls), told = /不只一個缺陷等級/.test(document.querySelector('#impDoc').innerHTML);
+        D.forEach((d) => { d.doc.docNo = 'SAME-1'; d.doc.rev = 'A1'; d.doc.items.forEach((i) => { i.cls = i.cls || 'MA'; }); }); QcStdPage.setLang('cn'); QcStdPage.setLang('tw'); await new Promise((r) => setTimeout(r, 60)); return { left: left.map((i) => i.flags.includes('cls-two')).join(), told, open: D.map((d) => QcStdImport.problems(d).join()).join('|') };
+      });
+      ok(cls2.left === 'true' && cls2.told, '「全部設為 MA」不動打了兩個等級的項目，畫面說得出來 ' + JSON.stringify(cls2));
+      await q.click('#impSave'); await q.waitForFunction(() => QcStdImport.state().docs.every((d) => d.state === 'saved'));
+      const vers = await q.evaluate(() => { const D = QcStdImport.state().docs, v = D.map((d) => d.saved.map((s) => s.split('#')[1]).join('')); QcStdImport.forget({ partno: '99.T0001.0001', process: 'FAI', ver: +D[0].saved[0].split('#')[1] }); return v.concat(QcStdImport.state().docs.map((d) => d.part)).join(); });
+      ok(/^\d{4},\d{4},QA-2$/.test(vers) && [0, 1, 2, 3].every((k) => +vers[k + 5] === +vers[k] + 1), '兩份打了同一個文件編號，版本各記各的 ' + vers);
       ok(!bad.length, '沒有程式錯誤 ' + bad.slice(0, 2).join(' | ')); await c2.close();
     }
     if (!SIP) { console.log('  沒有 SIP 檔，跳過匯入測試'); throw 'skip'; }

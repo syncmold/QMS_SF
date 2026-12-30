@@ -161,7 +161,7 @@
       });
       if (!r.items.length) for (i = 0; i < 5; i++) row(off(15), off(12), off(5), off(5), off(5), off(6));
       appearance();
-      row(lab(W.final, 8, 3), val('finalJudge', 12), F('resultNote', 4, 24));
+      row(labOf('finalJudge', 8, 3, { l: W.final }), val('finalJudge', 12), F('resultNote', 4, 24));
       row(labOf('inspector', 5, 1, { l: plus(TPL.cell(p, 'inspector').l, TPL.cell(p, 'inspectorDate').l, '/') }), val('inspector', 8), val('inspectorDate', 7),
         labOf('reviewer', 5, 1, { l: plus(TPL.cell(p, 'reviewer').l, TPL.cell(p, 'reviewerDate').l, '/') }), val('reviewer', 8), val('reviewerDate', 7));
       row(F('prodConfirm', 5, 15), off(20));
