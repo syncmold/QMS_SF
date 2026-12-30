@@ -224,7 +224,8 @@
         F.model, F.custPn, F.result,
         // the current system calls this number 批號 (FAI-date-no.); on paper it is 存檔編號, and LOTNO is another field
         f(F.archiveNo, { k: 'lotNo' }), f(F.customer, { l: L('客戶', '客户', 'Khách hàng', 'ลูกค้า') }), f(F.desc, { l: PNAME }),
-        { k: 'finalJudge', l: L('判定', '判定', 'Đánh giá', 'ผลตัดสิน'), t: 'enum', src: 'select', opts: 'finalJudge' },
+        // required since 2026-12-30; `last`: it is given after the readings, so it is the last one asked for
+        { k: 'finalJudge', l: L('判定', '判定', 'Đánh giá', 'ผลตัดสิน'), t: 'enum', src: 'select', req: true, last: true, opts: 'finalJudge' },
         { k: 'resultNote', l: L('說明', '说明', 'Giải thích', 'คำอธิบาย'), t: 'text', src: 'input' },
         F.shift,
         { k: 'prodLot', l: same('LOTNO'), t: 'text', src: 'input' }
